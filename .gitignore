@@ -43,3 +43,4 @@ repo/
 libs/*.jar
 run-smoketest/
 run-selftest/
+run-clienttest/

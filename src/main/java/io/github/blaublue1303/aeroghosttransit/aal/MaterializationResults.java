@@ -1,35 +1,34 @@
 package io.github.blaublue1303.aeroghosttransit.aal;
 
-import java.util.HashMap;
-import java.util.Map;
-
-import net.sprocketgames.create_aeronautics_automated_logistics.route.RouteId;
 import net.sprocketgames.create_aeronautics_automated_logistics.service.ShipMaterializationService;
 
 /**
- * The last result type of AAL's materialization per route. Filled by the mixin on {@code materializeStoredBodyAt},
- * because {@code tryMaterializeUnloadedShip} only says materialized / pending / failed. Server thread only.
+ * The result type of the last materialization AAL ran. Filled by the mixin in {@code tryMaterializeUnloadedShip},
+ * because that method itself only says materialized / pending / failed. Server thread only: cleared right before
+ * our own call and read right after it.
  */
 public final class MaterializationResults {
-    private static final Map<RouteId, ShipMaterializationService.MaterializationResultType> LAST = new HashMap<>();
+    private static ShipMaterializationService.MaterializationResultType last;
 
     private MaterializationResults() {
     }
 
-    public static void record(ShipMaterializationService.MaterializationRequest request,
-            ShipMaterializationService.MaterializationResult result) {
-        if (request == null || result == null) {
-            return;
-        }
-        request.routeId().ifPresent(id -> LAST.put(id, result.type()));
+    public static void recordLast(ShipMaterializationService.MaterializationResult result) {
+        last = result == null ? null : result.type();
     }
 
-    /** Takes (and forgets) the last result type for the route, or null if none was recorded. */
-    public static ShipMaterializationService.MaterializationResultType take(RouteId routeId) {
-        return LAST.remove(routeId);
+    public static void clearLast() {
+        last = null;
+    }
+
+    /** The type recorded since {@link #clearLast()}, or null if AAL did not get that far (cooldown, checks). */
+    public static ShipMaterializationService.MaterializationResultType takeLast() {
+        ShipMaterializationService.MaterializationResultType type = last;
+        last = null;
+        return type;
     }
 
     public static void clear() {
-        LAST.clear();
+        last = null;
     }
 }

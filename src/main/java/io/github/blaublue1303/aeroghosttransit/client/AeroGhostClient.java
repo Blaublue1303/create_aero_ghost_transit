@@ -14,6 +14,9 @@ public final class AeroGhostClient {
         NeoForge.EVENT_BUS.addListener(GhostRenderer::render);
         NeoForge.EVENT_BUS.addListener((ClientPlayerNetworkEvent.LoggingOut e) -> GhostClientState.clear());
         NeoForge.EVENT_BUS.addListener((ClientPlayerNetworkEvent.Clone e) -> GhostClientState.clear());
+        if (ClientSelfTest.ENABLED) {
+            ClientSelfTest.register();
+        }
     }
 
 }

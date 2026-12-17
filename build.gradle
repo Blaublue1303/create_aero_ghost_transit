@@ -60,6 +60,13 @@ neoForge {
             systemProperty 'aeroghosttransit.selftest', 'true'
             systemProperty 'aeroghosttransit.selftest.expect', (project.findProperty('selftest_expect') ?: 'active').toString()
         }
+        // CI: real client, draws a box sent through the mod's channel and checks the pixels, see ClientSelfTest.
+        clientTest {
+            client()
+            gameDirectory = project.file('run-clienttest')
+            systemProperty 'aeroghosttransit.clientselftest', 'true'
+            programArguments.addAll '--width', '1280', '--height', '720'
+        }
         configureEach {
             logLevel = org.slf4j.event.Level.INFO
         }

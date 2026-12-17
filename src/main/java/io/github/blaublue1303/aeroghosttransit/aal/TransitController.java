@@ -168,12 +168,13 @@ public final class TransitController {
 
         Method method = tryMaterializeMethod();
         Object outcome;
+        MaterializationResults.clearLast();
         try {
             outcome = method.invoke(service, level, p, false);
         } catch (ReflectiveOperationException e) {
             throw new IllegalStateException("tryMaterializeUnloadedShip failed", e);
         }
-        MaterializationResultType type = MaterializationResults.take(route.id());
+        MaterializationResultType type = MaterializationResults.takeLast();
         String name = outcome instanceof Enum<?> e ? e.name() : String.valueOf(outcome);
         if ("MATERIALIZED".equals(name)) {
             st.pendingRelease = true;

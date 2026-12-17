@@ -6,10 +6,8 @@ import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Coerce;
 import org.spongepowered.asm.mixin.injection.Inject;
+import org.spongepowered.asm.mixin.injection.ModifyVariable;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
-
-import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
-import com.llamalad7.mixinextras.injector.wrapoperation.WrapOperation;
 
 import io.github.blaublue1303.aeroghosttransit.aal.MaterializationResults;
 import io.github.blaublue1303.aeroghosttransit.aal.TransitController;
@@ -25,7 +23,7 @@ import net.sprocketgames.create_aeronautics_automated_logistics.service.VehicleR
  * {@link TransitController} may ask AAL itself ({@code tryMaterializeUnloadedShip}) to bring the ship back because a
  * player is close. If that worked, AAL's unloaded tick is skipped for this one tick, because it would otherwise
  * cancel the restore catch AAL has just started.</li>
- * <li>{@code materializeStoredBodyAt} inside {@code tryMaterializeUnloadedShip}: remembers the exact result type
+ * <li>The local {@code result} of {@code tryMaterializeUnloadedShip} (from {@code materializeStoredBodyAt}): remembers the exact result type
  * (AAL's method only returns materialized / pending / failed), so AMBIGUOUS and CORRUPT can be told apart.</li>
  * </ul>
  */
@@ -39,13 +37,10 @@ public abstract class PlaybackServiceMixin {
         }
     }
 
-    @WrapOperation(method = "tryMaterializeUnloadedShip", at = @At(value = "INVOKE",
-            target = "Lnet/sprocketgames/create_aeronautics_automated_logistics/service/ShipMaterializationService;materializeStoredBodyAt(Lnet/sprocketgames/create_aeronautics_automated_logistics/service/ShipMaterializationService$MaterializationRequest;)Lnet/sprocketgames/create_aeronautics_automated_logistics/service/ShipMaterializationService$MaterializationResult;"))
-    private ShipMaterializationService.MaterializationResult aeroghost$rememberResult(ShipMaterializationService service,
-            ShipMaterializationService.MaterializationRequest request,
-            Operation<ShipMaterializationService.MaterializationResult> original) {
-        ShipMaterializationService.MaterializationResult result = original.call(service, request);
-        MaterializationResults.record(request, result);
+    @ModifyVariable(method = "tryMaterializeUnloadedShip", at = @At("STORE"), ordinal = 0)
+    private ShipMaterializationService.MaterializationResult aeroghost$rememberResult(
+            ShipMaterializationService.MaterializationResult result) {
+        MaterializationResults.recordLast(result);
         return result;
     }
 }

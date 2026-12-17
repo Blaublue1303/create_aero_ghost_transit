@@ -71,3 +71,35 @@ jobs:
         with:
           name: selftest-log-${{ matrix.name }}
           path: run-selftest/logs/
+
+  # Starts the real client (with Automated Logistics, Aeronautics and Sable) and checks that the black box is drawn.
+  client-test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          java-version: '21'
+          distribution: 'temurin'
+      - uses: gradle/actions/setup-gradle@v4
+      - run: sudo apt-get update && sudo apt-get install -y xvfb libgl1-mesa-dri libglx-mesa0
+      - name: Client test
+        timeout-minutes: 30
+        env:
+          LIBGL_ALWAYS_SOFTWARE: '1'
+          ALSOFT_DRIVERS: 'null'
+        run: xvfb-run -a -s "-screen 0 1920x1080x24" ./gradlew runClientTest -Pselftest_aal=EgPi4wq9 || true
+      - name: Result
+        if: always()
+        run: |
+          cat run-clienttest/aeroghosttransit-clienttest.txt || (grep -E "ERROR|Exception|clienttest|aeroghost" run-clienttest/logs/latest.log | tail -80; false)
+          for f in run-clienttest/screenshots/*.png; do echo "BEGIN-FILE $(basename $f)"; base64 -w0 "$f"; echo; echo "END-FILE"; done
+          grep -q "RESULT PASS" run-clienttest/aeroghosttransit-clienttest.txt
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: client-test
+          path: |
+            run-clienttest/aeroghosttransit-clienttest.txt
+            run-clienttest/screenshots/*.png
+            run-clienttest/logs/latest.log
