@@ -135,7 +135,10 @@ public final class AalCompat {
             missing.add("mixin hook in tickUnloadedTransit");
         }
         if (!AalMixinPlugin.resultHooked()) {
-            missing.add("mixin hook in tryMaterializeUnloadedShip");
+            // not fatal: without it AMBIGUOUS/CORRUPT cannot be told apart, so repeated failures block instead
+            LOGGER.warn("Aero Ghost Transit: result hook in tryMaterializeUnloadedShip not found ({}); after {} failed "
+                    + "restores in a row a route is left alone", AalMixinPlugin.resultDiagnostic(),
+                    TransitController.MAX_FAILED_ATTEMPTS);
         }
         if (TransitController.tryMaterializeMethod() == null) {
             missing.add("VehicleRoutePlaybackService.tryMaterializeUnloadedShip (reflection)");

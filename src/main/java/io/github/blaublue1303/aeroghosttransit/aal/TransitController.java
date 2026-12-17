@@ -58,6 +58,8 @@ public final class TransitController {
     private static final int LOST_CATCH_TICKS = 200;
     /** Ship size is measured again at most this often while the ship is loaded. */
     private static final int MEASURE_EVERY_TICKS = 600;
+    /** Failed (not pending) restores in a row after which a route is left alone until its ship is loaded again. */
+    static final int MAX_FAILED_ATTEMPTS = 5;
 
     private static final Map<RouteId, RouteState> STATES = new HashMap<>();
     private static final GhostBroadcaster GHOSTS = new GhostBroadcaster();
@@ -89,6 +91,7 @@ public final class TransitController {
         Vec3 position = Vec3.ZERO;
         Vec3 lastGhostPosition;
         int materializations;
+        int failedInARow;
         int ghostRecipients;
     }
 
@@ -176,6 +179,7 @@ public final class TransitController {
             st.pendingRelease = true;
             st.materializedAt = serverTick;
             st.materializations++;
+            st.failedInARow = 0;
             st.phase = Phase.CATCHING;
             LOGGER.debug("Aero Ghost Transit: route {} restored mid-route at {} for player {}", route.id().value(),
                     target, st.nearestName);
@@ -191,6 +195,13 @@ public final class TransitController {
             st.phase = Phase.BLOCKED;
             LOGGER.warn("Aero Ghost Transit: route {} (ship {}) was not brought back: Automated Logistics reports {}. "
                     + "Nothing is forced, the route keeps running unloaded.", route.id().value(), vehicleId.get(), type);
+        }
+        if ("FAILED".equals(name) && st.blockedReason == null && ++st.failedInARow >= MAX_FAILED_ATTEMPTS) {
+            st.blockedReason = type != null ? type.name() : "FAILED " + MAX_FAILED_ATTEMPTS + "x";
+            st.phase = Phase.BLOCKED;
+            LOGGER.warn("Aero Ghost Transit: route {} (ship {}) could not be brought back {} times in a row ({}). "
+                    + "Nothing is forced, the route keeps running unloaded.", route.id().value(), vehicleId.get(),
+                    MAX_FAILED_ATTEMPTS, st.blockedReason);
         }
         boolean sableStillWorking = type == MaterializationResultType.SABLE_HOLDING_BODY_WAITING
                 || type == MaterializationResultType.CONTROLLER_REGISTRATION_WAITING;
@@ -284,6 +295,7 @@ public final class TransitController {
             st.loaded = loaded;
             if (loaded) {
                 st.blockedReason = null;
+                st.failedInARow = 0;
             }
             if (st.pendingRelease) {
                 handleLeaseRelease(level, p, st, loaded);

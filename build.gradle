@@ -90,6 +90,7 @@ dependencies {
         runtimeOnly("maven.modrinth:sable:${sable_runtime_version}") { transitive = false }
     }
 
+    testImplementation('org.joml:joml:1.10.5')
     testImplementation(platform('org.junit:junit-bom:5.11.3'))
     testImplementation('org.junit.jupiter:junit-jupiter')
     testRuntimeOnly('org.junit.platform:junit-platform-launcher')

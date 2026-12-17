@@ -3,7 +3,9 @@ package io.github.blaublue1303.aeroghosttransit.aal;
 import java.util.List;
 import java.util.Set;
 
+import org.objectweb.asm.Handle;
 import org.objectweb.asm.tree.AbstractInsnNode;
+import org.objectweb.asm.tree.InvokeDynamicInsnNode;
 import org.objectweb.asm.tree.ClassNode;
 import org.objectweb.asm.tree.MethodInsnNode;
 import org.objectweb.asm.tree.MethodNode;
@@ -24,6 +26,7 @@ public final class AalMixinPlugin implements IMixinConfigPlugin {
     private static volatile boolean aalPresent;
     private static volatile boolean unloadedTickHooked;
     private static volatile boolean resultHooked;
+    private static volatile String resultDiagnostic = "";
 
     @Override
     public void onLoad(String mixinPackage) {
@@ -44,6 +47,11 @@ public final class AalMixinPlugin implements IMixinConfigPlugin {
 
     public static boolean resultHooked() {
         return resultHooked;
+    }
+
+    /** Which calls of ours were found in tryMaterializeUnloadedShip (for the self test log). */
+    public static String resultDiagnostic() {
+        return resultDiagnostic;
     }
 
     @Override
@@ -76,6 +84,25 @@ public final class AalMixinPlugin implements IMixinConfigPlugin {
         }
         unloadedTickHooked = calls(targetClass, "tickUnloadedTransit", "beforeUnloadedTransit");
         resultHooked = calls(targetClass, "tryMaterializeUnloadedShip", "rememberResult");
+        resultDiagnostic = describeCalls(targetClass, "tryMaterializeUnloadedShip");
+    }
+
+    static String describeCalls(ClassNode classNode, String methodName) {
+        StringBuilder out = new StringBuilder();
+        for (MethodNode method : classNode.methods) {
+            if (!method.name.equals(methodName)) {
+                continue;
+            }
+            for (AbstractInsnNode insn : method.instructions) {
+                String name = insn instanceof MethodInsnNode call ? call.name
+                        : insn instanceof InvokeDynamicInsnNode indy ? "indy:" + indy.name + indy.bsmArgs.length : null;
+                if (name != null && (name.contains("aeroghost") || name.contains("materializeStoredBodyAt")
+                        || name.startsWith("indy:"))) {
+                    out.append(name).append(' ');
+                }
+            }
+        }
+        return out.toString().trim();
     }
 
     /** True if the method {@code methodName} of the class calls a method whose name contains {@code handlerPart}. */
@@ -87,6 +114,13 @@ public final class AalMixinPlugin implements IMixinConfigPlugin {
             for (AbstractInsnNode insn : method.instructions) {
                 if (insn instanceof MethodInsnNode call && call.name.contains(handlerPart)) {
                     return true;
+                }
+                if (insn instanceof InvokeDynamicInsnNode indy) {
+                    for (Object arg : indy.bsmArgs) {
+                        if (arg instanceof Handle handle && handle.getName().contains(handlerPart)) {
+                            return true;
+                        }
+                    }
                 }
             }
         }
