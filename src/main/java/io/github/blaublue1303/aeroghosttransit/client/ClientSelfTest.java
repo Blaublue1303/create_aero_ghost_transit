@@ -47,7 +47,7 @@ public final class ClientSelfTest {
     private static final List<String> RESULTS = new ArrayList<>();
     private static final UUID PLAYBACK = UUID.nameUUIDFromBytes("aeroghost-clienttest".getBytes(StandardCharsets.UTF_8));
 
-    private enum Phase { WAIT_TITLE, LOADING, SEND, WAIT_BOX, SHOT, REMOVE, WAIT_GONE, FPS_EMPTY, FPS_BOX, BUILD_SHIP, FPS_SHIP, DONE }
+    private enum Phase { WAIT_TITLE, LOADING, SEND, WAIT_BOX, SHOT, REMOVE, WAIT_GONE, FPS_EMPTY, BENCH, DONE }
 
     private static Phase phase = Phase.WAIT_TITLE;
     private static int ticks;
@@ -65,7 +65,7 @@ public final class ClientSelfTest {
         ticks++;
         total++;
         try {
-            if (total > 20 * 60 * 8 && phase != Phase.DONE) {
+            if (total > 20 * 60 * 25 && phase != Phase.DONE) {
                 fail("timeout in phase " + phase);
                 finish(mc);
                 return;
@@ -158,50 +158,24 @@ public final class ClientSelfTest {
                 });
                 mc.options.framerateLimit().set(260);
                 mc.options.enableVsync().set(false);
-                mc.options.renderDistance().set(12);
+                mc.options.renderDistance().set(16);
                 fps.clear();
                 next(Phase.FPS_EMPTY);
             }
             case FPS_EMPTY -> {
                 if (measure(mc)) {
                     fpsEmpty = average();
-                    sendShipBox(mc, true);
-                    next(Phase.FPS_BOX);
+                    RESULTS.add(String.format(java.util.Locale.ROOT, "INFO FPS with nothing in view: %.1f", fpsEmpty));
+                    next(Phase.BENCH);
                 }
             }
-            case FPS_BOX -> {
-                if (ticks < 5) {
-                    return;
-                }
-                if (measure(mc)) {
-                    fpsBox = average();
-                    Screenshot.grab(mc.gameDirectory, "aeroghost-fps-box.png", mc.getMainRenderTarget(), message -> {
-                    });
-                    sendShipBox(mc, false);
-                    FpsShip.build(mc.getSingleplayerServer(), mc.player.getUUID(), SHIP_X, SHIP_Z);
-                    next(Phase.BUILD_SHIP);
-                }
-            }
-            case BUILD_SHIP -> {
-                if (FpsShip.error != null) {
-                    fail("could not build the test ship: " + FpsShip.error);
-                    finish(mc);
-                } else if (FpsShip.blocks > 0 && ticks > 100) {
-                    pass("test ship built as a real Sable sub-level (" + FpsShip.blocks + " blocks)");
-                    next(Phase.FPS_SHIP);
-                }
-            }
-            case FPS_SHIP -> {
-                if (measure(mc)) {
-                    fpsShip = average();
-                    Screenshot.grab(mc.gameDirectory, "aeroghost-fps-ship.png", mc.getMainRenderTarget(), message -> {
-                    });
-                    String text = String.format(java.util.Locale.ROOT,
-                            "FPS (average of %d seconds, software rendering): nothing %.1f | black box %.1f | real ship %.1f",
-                            SAMPLES, fpsEmpty, fpsBox, fpsShip);
-                    RESULTS.add("INFO " + text);
-                    LOGGER.info("[clienttest] {}", text);
-                    check(fpsEmpty > 0 && fpsBox > 0 && fpsShip > 0, "FPS measured");
+            case BENCH -> {
+                if (FpsBench.tick(mc)) {
+                    for (String line : FpsBench.lines()) {
+                        RESULTS.add("INFO " + line);
+                    }
+                    pass("FPS benchmark finished (" + FpsBench.SIZES.length + " sizes x " + FpsBench.SPEEDS.length
+                            + " speeds)");
                     finish(mc);
                 }
             }
@@ -211,12 +185,8 @@ public final class ClientSelfTest {
     }
 
     private static final int SAMPLES = 15;
-    private static final int SHIP_X = -32;
-    private static final int SHIP_Z = 50;
     private static final List<Integer> fps = new ArrayList<>();
     private static double fpsEmpty;
-    private static double fpsBox;
-    private static double fpsShip;
 
     /** Samples Minecraft's FPS counter once a second after 3 seconds of warm-up; true when done. */
     private static boolean measure(Minecraft mc) {
@@ -233,27 +203,6 @@ public final class ClientSelfTest {
 
     private static double average() {
         return fps.stream().mapToInt(Integer::intValue).average().orElse(0);
-    }
-
-    /** A box of the same size and place as the test ship, through the real channel. */
-    private static void sendShipBox(Minecraft mc, boolean show) {
-        UUID playerId = mc.player.getUUID();
-        mc.getSingleplayerServer().execute(() -> {
-            ServerPlayer player = mc.getSingleplayerServer().getPlayerList().getPlayer(playerId);
-            if (player == null) {
-                return;
-            }
-            if (show) {
-                double x = player.getBlockX() + SHIP_X + FpsShip.LENGTH / 2.0;
-                double y = player.getBlockY() + FpsShip.HEIGHT / 2.0;
-                double z = player.getBlockZ() + SHIP_Z + FpsShip.WIDTH / 2.0;
-                Network.send(player, new GhostPayload(PLAYBACK, Optional.empty(), x, y, z, 0, 0, 0, 1,
-                        -FpsShip.LENGTH / 2.0F, -FpsShip.HEIGHT / 2.0F, -FpsShip.WIDTH / 2.0F, FpsShip.LENGTH / 2.0F,
-                        FpsShip.HEIGHT / 2.0F, FpsShip.WIDTH / 2.0F, 0, 10));
-            } else {
-                Network.send(player, new GhostRemovePayload(PLAYBACK));
-            }
-        });
     }
 
     private static int centerPixel(Minecraft mc) {
