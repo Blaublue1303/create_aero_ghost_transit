@@ -93,6 +93,9 @@ final class FpsBench {
         if (serverError != null) {
             throw new IllegalStateException("server side: " + serverError);
         }
+        if (step == Step.DONE) {
+            return true;
+        }
         mc.player.setYRot(0.0F);
         mc.player.setXRot(0.0F);
         ticks++;
