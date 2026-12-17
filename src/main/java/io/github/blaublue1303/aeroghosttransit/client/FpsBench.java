@@ -91,6 +91,7 @@ final class FpsBench {
     /** Displacement of the ship (blocks along x) per tick of the current or last drive, per speed. */
     private static final List<List<Double>> PATHS = new ArrayList<>();
     private static volatile int runTick;
+    private static volatile int driveIndex;
     private static volatile double truthNow;
     private static volatile int truthTick;
     private static int calibrateTick;
@@ -291,6 +292,7 @@ final class FpsBench {
                 PATHS.add(new ArrayList<>());
             }
             PATHS.get(index).clear();
+            driveIndex = index;
             runTick = 0;
             dir = 1;
             assisted = false;
@@ -523,7 +525,7 @@ final class FpsBench {
             pipeline.addLinearAndAngularVelocity(s, new Vector3d(speed / unit, 0, 0), new Vector3d());
             lastD = 0;
             runTick++;
-            PATHS.get(speedIndex).add(0.0D);
+            PATHS.get(driveIndex).add(0.0D);
             return;
         }
         Vector3d v;
@@ -563,7 +565,7 @@ final class FpsBench {
         double dvy = -v.y - (p.y - shipBase.y) * 0.3D / unit;
         double dvz = -v.z - (p.z - shipBase.z) * 0.3D / unit;
         pipeline.addLinearAndAngularVelocity(s, new Vector3d(dvx, dvy, dvz), new Vector3d(w).negate());
-        PATHS.get(speedIndex).add(d);
+        PATHS.get(driveIndex).add(d);
         runTick++;
     }
 
