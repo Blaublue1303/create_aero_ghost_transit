@@ -1,0 +1,51 @@
+modLoader="javafml"
+loaderVersion="${loader_version_range}"
+license="${mod_license}"
+issueTrackerURL="https://github.com/Blaublue1303/create_aero_ghost_transit/issues"
+
+[[mods]]
+modId="${mod_id}"
+version="${mod_version}"
+displayName="${mod_name}"
+authors="blaublue1303"
+credits="Made with AI assistance (Claude by Anthropic). Builds on Create Aeronautics: Automated Logistics by SprocketGames."
+description='''
+Level of detail for automated airships of Create Aeronautics: Automated Logistics.
+
+While a ship flies its route unloaded, it is brought back as soon as a player gets close, also in the middle of the route. Players further away see a simple black box where the ship is. Far away nothing is sent or drawn.
+
+Made with AI assistance.
+'''
+
+[[dependencies.${mod_id}]]
+    modId="neoforge"
+    type="required"
+    versionRange="${neo_version_range}"
+    ordering="NONE"
+    side="BOTH"
+
+[[dependencies.${mod_id}]]
+    modId="minecraft"
+    type="required"
+    versionRange="${minecraft_version_range}"
+    ordering="NONE"
+    side="BOTH"
+
+[[dependencies.${mod_id}]]
+    modId="create"
+    type="required"
+    versionRange="${create_version_range}"
+    ordering="AFTER"
+    side="BOTH"
+
+# Optional on purpose: without Automated Logistics (or with an unknown version) the mod switches itself off
+# with a clear log message instead of stopping the game.
+[[dependencies.${mod_id}]]
+    modId="create_aeronautics_automated_logistics"
+    type="optional"
+    versionRange="*"
+    ordering="AFTER"
+    side="BOTH"
+
+[[mixins]]
+    config="aeroghosttransit.mixins.json"

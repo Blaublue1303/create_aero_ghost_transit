@@ -1,0 +1,15 @@
+{
+  "required": false,
+  "minVersion": "0.8",
+  "package": "io.github.blaublue1303.aeroghosttransit.mixin",
+  "plugin": "io.github.blaublue1303.aeroghosttransit.aal.AalMixinPlugin",
+  "compatibilityLevel": "JAVA_21",
+  "mixins": [
+    "ActivePlaybackAccessor",
+    "PlaybackServiceAccessor",
+    "PlaybackServiceMixin"
+  ],
+  "injectors": {
+    "defaultRequire": 0
+  }
+}
