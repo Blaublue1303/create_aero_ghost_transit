@@ -1,6 +1,7 @@
 plugins {
     id 'java-library'
     id 'net.neoforged.moddev' version '2.0.148'
+    id 'me.modmuss50.mod-publish-plugin' version '0.8.4'
     id 'idea'
 }
 
@@ -137,4 +138,29 @@ tasks.named('jar', Jar).configure {
 tasks.withType(JavaCompile).configureEach {
     options.encoding = 'UTF-8'
     options.compilerArgs << '-Xlint:deprecation'
+}
+
+publishMods {
+    file = jar.archiveFile
+    displayName = "${mod_name} ${project.version}"
+    version = project.version.toString()
+    changelog = providers.provider {
+        def text = file('CHANGELOG.md').text
+        def m = text =~ /(?s)## \[?${java.util.regex.Pattern.quote(project.version.toString())}\]?[^\n]*\n(.*?)(?=\n## |\z)/
+        m.find() ? m.group(1).trim() : "See CHANGELOG.md"
+    }
+    type = BETA
+    modLoaders.add('neoforge')
+    dryRun = providers.environmentVariable('CURSEFORGE_TOKEN').getOrNull() == null ||
+            (providers.gradleProperty('curseforge_project_id').getOrElse('0') in ['', '0'])
+
+    curseforge {
+        projectId = providers.gradleProperty('curseforge_project_id')
+        accessToken = providers.environmentVariable('CURSEFORGE_TOKEN')
+        minecraftVersions.add(minecraft_version)
+        javaVersions.add(JavaVersion.VERSION_21)
+        clientRequired = true
+        serverRequired = true
+        requires('create', 'create-aeronautics-automated-logistics')
+    }
 }
