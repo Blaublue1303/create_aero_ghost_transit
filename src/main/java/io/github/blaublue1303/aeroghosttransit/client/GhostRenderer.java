@@ -51,8 +51,9 @@ public final class GhostRenderer {
             if (ghost.vehicleId().isPresent() && SableClientView.realShipVisible(mc.level, ghost.vehicleId().get())) {
                 continue;
             }
-            Vector3d[] corners = ghost.box().corners(ghost.x(partialTick) - cam.x, ghost.y(partialTick) - cam.y,
-                    ghost.z(partialTick) - cam.z, ghost.rotation(partialTick));
+            double[] pos = ghost.position(partialTick);
+            Vector3d[] corners = ghost.box().corners(pos[0] - cam.x, pos[1] - cam.y, pos[2] - cam.z,
+                    ghost.rotation(partialTick));
             for (int[] face : FACES) {
                 // both windings, so the box is solid from every side whatever the culling of the render type
                 for (int i = 0; i < 4; i++) {

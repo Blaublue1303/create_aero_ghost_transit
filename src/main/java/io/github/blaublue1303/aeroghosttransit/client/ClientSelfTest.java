@@ -115,7 +115,7 @@ public final class ClientSelfTest {
                     ServerPlayer player = mc.getSingleplayerServer().getPlayerList().getPlayer(playerId);
                     if (player != null) {
                         Network.send(player, new GhostPayload(PLAYBACK, Optional.of(UUID.randomUUID()), eye.x,
-                                eye.y, eye.z + 30, 0, 0, 0, 1, -2.5F, -2.5F, -10, 2.5F, 2.5F, 10, 0, 10));
+                                eye.y, eye.z + 30, 0, 0, 0, 1, -2.5F, -2.5F, -10, 2.5F, 2.5F, 10, 0, 0, 0, 10));
                     }
                 });
                 next(Phase.WAIT_BOX);

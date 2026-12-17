@@ -5,56 +5,45 @@ import java.util.HashMap;
 import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
+import java.util.function.Consumer;
 
 import org.joml.Quaterniond;
 
 import io.github.blaublue1303.aeroghosttransit.logic.GhostBox;
-import io.github.blaublue1303.aeroghosttransit.logic.Interpolation;
+import io.github.blaublue1303.aeroghosttransit.logic.GhostMotion;
 import io.github.blaublue1303.aeroghosttransit.net.GhostPayload;
 
-/** Boxes the client currently knows, with the last two poses for smooth movement. */
+/** Boxes the client currently knows. Position: {@link GhostMotion}; rotation: glides to the newest one. */
 public final class GhostClientState {
     /** Without a packet for this long, the box is removed. */
     public static final int TIMEOUT_TICKS = 40;
 
     private static final Map<UUID, Ghost> GHOSTS = new HashMap<>();
+    /** Client test only: sees every update. */
+    static Consumer<GhostPayload> testListener;
 
     private GhostClientState() {
     }
 
     public static final class Ghost {
         final UUID playbackId;
+        final GhostMotion motion = new GhostMotion(true);
         Optional<UUID> vehicleId = Optional.empty();
-        double fromX, fromY, fromZ, toX, toY, toZ;
         Quaterniond fromRot = new Quaterniond();
         Quaterniond toRot = new Quaterniond();
         GhostBox box = GhostBox.DEFAULT;
-        int interval = 10;
         int age;
-        boolean hasPose;
 
         Ghost(UUID playbackId) {
             this.playbackId = playbackId;
         }
 
-        double t(float partialTick) {
-            return Interpolation.progress(age + partialTick, interval);
-        }
-
-        public double x(float partialTick) {
-            return Interpolation.lerp(fromX, toX, t(partialTick));
-        }
-
-        public double y(float partialTick) {
-            return Interpolation.lerp(fromY, toY, t(partialTick));
-        }
-
-        public double z(float partialTick) {
-            return Interpolation.lerp(fromZ, toZ, t(partialTick));
+        public double[] position(float partialTick) {
+            return motion.position(partialTick);
         }
 
         public Quaterniond rotation(float partialTick) {
-            return new Quaterniond(fromRot).slerp(toRot, t(partialTick));
+            return new Quaterniond(fromRot).slerp(toRot, 1.0D - motion.blend(partialTick));
         }
 
         public GhostBox box() {
@@ -73,29 +62,18 @@ public final class GhostClientState {
             rot.identity();
         }
         rot.normalize();
-        if (g.hasPose) {
-            // continue from where the box is drawn right now, so there is no jump
-            double t = g.t(0.0F);
-            g.fromX = Interpolation.lerp(g.fromX, g.toX, t);
-            g.fromY = Interpolation.lerp(g.fromY, g.toY, t);
-            g.fromZ = Interpolation.lerp(g.fromZ, g.toZ, t);
-            g.fromRot = new Quaterniond(g.fromRot).slerp(g.toRot, t);
-        } else {
-            g.fromX = p.x();
-            g.fromY = p.y();
-            g.fromZ = p.z();
-            g.fromRot = new Quaterniond(rot);
-        }
-        g.toX = p.x();
-        g.toY = p.y();
-        g.toZ = p.z();
+        // continue from the rotation drawn right now, so there is no jump
+        g.fromRot = g.motion.hasPose() ? g.rotation(0.0F) : new Quaterniond(rot);
         g.toRot = rot;
+        g.motion.update(p.x(), p.y(), p.z(), p.vx(), p.vy(), p.vz(), p.intervalTicks());
         GhostBox box = new GhostBox(p.minX(), p.minY(), p.minZ(), p.maxX(), p.maxY(), p.maxZ());
         g.box = box.isSane() ? box : GhostBox.DEFAULT;
         g.vehicleId = p.vehicleId();
-        g.interval = Math.max(1, p.intervalTicks());
         g.age = 0;
-        g.hasPose = true;
+        Consumer<GhostPayload> listener = testListener;
+        if (listener != null) {
+            listener.accept(p);
+        }
     }
 
     static void remove(UUID playbackId) {
@@ -106,9 +84,16 @@ public final class GhostClientState {
         GHOSTS.clear();
     }
 
-    /** Client tick: age the boxes and drop the ones without updates. */
+    static Ghost get(UUID playbackId) {
+        return GHOSTS.get(playbackId);
+    }
+
+    /** Client tick: move the boxes on and drop the ones without updates. */
     public static void tick() {
-        GHOSTS.values().removeIf(g -> ++g.age > TIMEOUT_TICKS);
+        GHOSTS.values().removeIf(g -> {
+            g.motion.tick();
+            return ++g.age > TIMEOUT_TICKS;
+        });
     }
 
     public static Collection<Ghost> ghosts() {

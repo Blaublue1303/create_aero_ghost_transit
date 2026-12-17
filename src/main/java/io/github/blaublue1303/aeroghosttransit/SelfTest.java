@@ -90,7 +90,7 @@ public final class SelfTest {
 
     private static void payloadRoundTrip(List<String> fails) {
         GhostPayload in = new GhostPayload(UUID.randomUUID(), Optional.of(UUID.randomUUID()), 1.5, 70, -3, 0, 0.7071f,
-                0, 0.7071f, -2, -1, -9, 2, 3, 11, 0.4f, 10);
+                0, 0.7071f, -2, -1, -9, 2, 3, 11, 0.4f, -0.1f, 6.0f, 10);
         FriendlyByteBuf buf = new FriendlyByteBuf(Unpooled.buffer());
         GhostPayload.CODEC.encode(buf, in);
         GhostPayload out = GhostPayload.CODEC.decode(buf);

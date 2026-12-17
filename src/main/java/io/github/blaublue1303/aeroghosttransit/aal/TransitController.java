@@ -26,6 +26,7 @@ import dev.ryanhcode.sable.sublevel.SubLevel;
 
 import io.github.blaublue1303.aeroghosttransit.Config;
 import io.github.blaublue1303.aeroghosttransit.logic.GhostBox;
+import io.github.blaublue1303.aeroghosttransit.logic.GhostSendPolicy;
 import io.github.blaublue1303.aeroghosttransit.logic.LodPolicy;
 import io.github.blaublue1303.aeroghosttransit.mixin.ActivePlaybackAccessor;
 import io.github.blaublue1303.aeroghosttransit.mixin.PlaybackServiceAccessor;
@@ -63,6 +64,10 @@ public final class TransitController {
 
     private static final Map<RouteId, RouteState> STATES = new HashMap<>();
     private static final GhostBroadcaster GHOSTS = new GhostBroadcaster();
+    /** Ticks the box velocity is averaged over. */
+    static final int VELOCITY_TICKS = 4;
+    /** Faster than this (blocks per tick) is a jump, not movement. */
+    private static final double MAX_GHOST_SPEED = 40.0D;
     private static Method tryMaterialize;
     private static boolean tryMaterializeLooked;
     private static long serverTick;
@@ -89,7 +94,12 @@ public final class TransitController {
         double nearestDistance = Double.POSITIVE_INFINITY;
         String nearestName = "-";
         Vec3 position = Vec3.ZERO;
-        Vec3 lastGhostPosition;
+        /** Positions of the last {@link #VELOCITY_TICKS} ticks, for the velocity sent with the box. */
+        final Vec3[] history = new Vec3[VELOCITY_TICKS];
+        int historyCount;
+        double[] sentPosition;
+        double[] sentVelocity;
+        long sentTick;
         int materializations;
         int failedInARow;
         int ghostRecipients;
@@ -303,10 +313,6 @@ public final class TransitController {
             }
             DriveSignal.update(level, entry.getKey(), loaded && !p.aeroghost$isPaused(),
                     route.linkedController().controllerPos().orElse(null));
-            if (!intervalTick) {
-                continue;
-            }
-
             Vec3 pos;
             Optional<RouteRotation> rot;
             if (loaded) {
@@ -316,6 +322,17 @@ public final class TransitController {
                 pos = p.aeroghost$restoreCatchPosition();
                 rot = p.aeroghost$restoreCatchRotation();
             }
+            Vec3 velocity = velocity(st, pos);
+            Optional<UUID> vehicleId = route.linkedController().vehicleId();
+            if (!intervalTick) {
+                if (Config.GHOST_ENABLED.get() && st.ghostRecipients > 0 && st.sentPosition != null
+                        && GhostSendPolicy.sendEarly(st.sentPosition, st.sentVelocity, serverTick - st.sentTick,
+                                new double[] {pos.x, pos.y, pos.z}, interval)) {
+                    sendGhost(server, level, entry.getKey(), vehicleId, st, pos, rot, velocity, loaded, interval);
+                }
+                continue;
+            }
+
             st.position = pos;
             ServerPlayer nearest = nearestPlayer(level, pos);
             st.nearestDistance = nearest == null ? Double.POSITIVE_INFINITY : Math.sqrt(nearest.distanceToSqr(pos));
@@ -329,7 +346,6 @@ public final class TransitController {
             st.wantMaterialize = !loaded && st.nearestDistance < LodPolicy.materializeLimit(d, h, st.nearAfterUnload);
             st.phase = phase(p, st, loaded);
 
-            Optional<UUID> vehicleId = route.linkedController().vehicleId();
             if (loaded && vehicleId.isPresent()
                     && (st.lastMeasured == Long.MIN_VALUE || serverTick - st.lastMeasured >= MEASURE_EVERY_TICKS)) {
                 st.lastMeasured = serverTick;
@@ -337,12 +353,7 @@ public final class TransitController {
             }
 
             if (Config.GHOST_ENABLED.get()) {
-                double speed = st.lastGhostPosition == null ? 0.0D : st.lastGhostPosition.distanceTo(pos) / interval;
-                st.lastGhostPosition = pos;
-                GhostBox box = ShipSizes.get(server).box(vehicleId.orElse(null));
-                st.ghostRecipients = GHOSTS.offer(level, entry.getKey(), vehicleId, pos,
-                        rot.map(RouteRotation::toQuaterniond).orElse(new Quaterniond()), box, (float) speed, loaded,
-                        interval);
+                sendGhost(server, level, entry.getKey(), vehicleId, st, pos, rot, velocity, loaded, interval);
             } else {
                 st.ghostRecipients = 0;
             }
@@ -499,4 +510,33 @@ public final class TransitController {
         });
         return lines;
     }
+
+    /** Velocity in blocks per tick, averaged over the last few ticks; a jump (ship loaded or unloaded) counts as 0. */
+    private static Vec3 velocity(RouteState st, Vec3 pos) {
+        int n = Math.min(st.historyCount, VELOCITY_TICKS);
+        Vec3 oldest = n == 0 ? null : st.history[(st.historyCount - n) % VELOCITY_TICKS];
+        st.history[st.historyCount % VELOCITY_TICKS] = pos;
+        st.historyCount++;
+        if (oldest == null) {
+            return Vec3.ZERO;
+        }
+        Vec3 v = pos.subtract(oldest).scale(1.0D / n);
+        if (v.lengthSqr() > MAX_GHOST_SPEED * MAX_GHOST_SPEED) {
+            st.history[0] = pos;
+            st.historyCount = 1;
+            return Vec3.ZERO;
+        }
+        return v;
+    }
+
+    private static void sendGhost(MinecraftServer server, ServerLevel level, RouteId id, Optional<UUID> vehicleId,
+            RouteState st, Vec3 pos, Optional<RouteRotation> rot, Vec3 velocity, boolean loaded, int interval) {
+        GhostBox box = ShipSizes.get(server).box(vehicleId.orElse(null));
+        st.ghostRecipients = GHOSTS.offer(level, id, vehicleId, pos,
+                rot.map(RouteRotation::toQuaterniond).orElse(new Quaterniond()), box, velocity, loaded, interval);
+        st.sentPosition = new double[] {pos.x, pos.y, pos.z};
+        st.sentVelocity = new double[] {velocity.x, velocity.y, velocity.z};
+        st.sentTick = serverTick;
+    }
+
 }

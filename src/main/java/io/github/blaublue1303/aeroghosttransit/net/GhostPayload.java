@@ -13,11 +13,12 @@ import net.minecraft.resources.ResourceLocation;
 
 /**
  * Server to client: where an automated ship is, for the black box. Position is the controller anchor, rotation the
- * ship rotation (quaternion), the box is relative to the anchor (see {@code GhostBox}). Speed in blocks per tick.
+ * ship rotation (quaternion), the box is relative to the anchor (see {@code GhostBox}). Velocity in blocks per tick
+ * (the client draws the box ahead along it), interval = ticks until the next regular update.
  */
 public record GhostPayload(UUID playbackId, Optional<UUID> vehicleId, double x, double y, double z, float qx, float qy,
-        float qz, float qw, float minX, float minY, float minZ, float maxX, float maxY, float maxZ, float speed,
-        int intervalTicks) implements CustomPacketPayload {
+        float qz, float qw, float minX, float minY, float minZ, float maxX, float maxY, float maxZ, float vx,
+        float vy, float vz, int intervalTicks) implements CustomPacketPayload {
     public static final Type<GhostPayload> TYPE = new Type<>(
             ResourceLocation.fromNamespaceAndPath(AeroGhostTransit.MOD_ID, "ghost"));
 
@@ -41,7 +42,9 @@ public record GhostPayload(UUID playbackId, Optional<UUID> vehicleId, double x, 
         buf.writeFloat(p.maxX);
         buf.writeFloat(p.maxY);
         buf.writeFloat(p.maxZ);
-        buf.writeFloat(p.speed);
+        buf.writeFloat(p.vx);
+        buf.writeFloat(p.vy);
+        buf.writeFloat(p.vz);
         buf.writeVarInt(p.intervalTicks);
     }
 
@@ -51,7 +54,7 @@ public record GhostPayload(UUID playbackId, Optional<UUID> vehicleId, double x, 
         return new GhostPayload(playback, vehicle, buf.readDouble(), buf.readDouble(), buf.readDouble(),
                 buf.readFloat(), buf.readFloat(), buf.readFloat(), buf.readFloat(),
                 buf.readFloat(), buf.readFloat(), buf.readFloat(), buf.readFloat(), buf.readFloat(), buf.readFloat(),
-                buf.readFloat(), buf.readVarInt());
+                buf.readFloat(), buf.readFloat(), buf.readFloat(), buf.readVarInt());
     }
 
     @Override

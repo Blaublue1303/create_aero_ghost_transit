@@ -23,8 +23,9 @@ import net.minecraft.world.phys.Vec3;
 import net.sprocketgames.create_aeronautics_automated_logistics.route.RouteId;
 
 /**
- * Sends the black box to the players in range, once per update interval, and a remove packet to players that are
- * no longer in range (or in another dimension, or the route ended).
+ * Sends the black box to the players in range, once per update interval (plus an extra update when the ship does
+ * not move the way the client expects, see {@code GhostSendPolicy}), and a remove packet to players that are no
+ * longer in range (or in another dimension, or the route ended).
  */
 final class GhostBroadcaster {
     private Map<UUID, Set<RouteId>> sent = new HashMap<>();
@@ -36,7 +37,7 @@ final class GhostBroadcaster {
 
     /** @return number of players that got the box */
     int offer(ServerLevel level, RouteId routeId, Optional<UUID> vehicleId, Vec3 pos, Quaterniond rot, GhostBox box,
-            float speed, boolean loaded, int interval) {
+            Vec3 velocity, boolean loaded, int interval) {
         double materialize = Config.MATERIALIZE_DISTANCE.get();
         double ghost = Config.GHOST_DISTANCE.get();
         GhostPayload payload = null;
@@ -49,8 +50,8 @@ final class GhostBroadcaster {
             if (payload == null) {
                 payload = new GhostPayload(routeId.value(), vehicleId, pos.x, pos.y, pos.z, (float) rot.x,
                         (float) rot.y, (float) rot.z, (float) rot.w, (float) box.minX(), (float) box.minY(),
-                        (float) box.minZ(), (float) box.maxX(), (float) box.maxY(), (float) box.maxZ(), speed,
-                        interval);
+                        (float) box.minZ(), (float) box.maxX(), (float) box.maxY(), (float) box.maxZ(),
+                        (float) velocity.x, (float) velocity.y, (float) velocity.z, interval);
             }
             Network.send(player, payload);
             current.computeIfAbsent(player.getUUID(), id -> new HashSet<>()).add(routeId);

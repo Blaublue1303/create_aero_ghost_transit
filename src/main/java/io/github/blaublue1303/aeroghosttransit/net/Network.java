@@ -12,7 +12,7 @@ import net.neoforged.neoforge.network.registration.PayloadRegistrar;
  * handlers sit in {@link ClientPayloads}, which is only loaded on a client when a packet arrives.
  */
 public final class Network {
-    public static final String VERSION = "1";
+    public static final String VERSION = "2";
 
     private Network() {
     }
