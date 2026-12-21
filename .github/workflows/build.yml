@@ -46,6 +46,8 @@ jobs:
             args: -Pselftest_aal=EgPi4wq9 -Pselftest_expect=active
           - name: aal-0.7.0
             args: -Pselftest_aal=ESwTkggq -Pselftest_expect=active
+          - name: aal-0.7.0-sable-2.0.7
+            args: -Pselftest_aal=ESwTkggq -Pselftest_sable=vmXpTRHT -Pselftest_expect=active
           - name: without-aal
             args: -Pselftest_expect=off
     name: selftest (${{ matrix.name }})

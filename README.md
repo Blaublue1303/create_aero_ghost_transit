@@ -36,7 +36,7 @@ signal is sent on this frequency, e.g. to switch the ship's own drive off. Empty
 
 ## Compatibility
 
-Needs Create 6.0.10+, AAL 0.6.2+ (checked: 0.6.2 and 0.7.0), Sable 2.x. Without AAL, or if a name in AAL changed,
+Needs Create 6.0.10+, AAL 0.6.2+ (checked: 0.6.2 and 0.7.0), Sable 2.x (2.0.5 to 2.0.7 checked). Without AAL, or if a name in AAL changed,
 the mod switches itself off with a log message. Install on server and clients; clients without it just see no box.
 
 ## License
