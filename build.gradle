@@ -149,9 +149,9 @@ publishMods {
         def m = text =~ /(?s)## \[?${java.util.regex.Pattern.quote(project.version.toString())}\]?[^\n]*\n(.*?)(?=\n## |\z)/
         m.find() ? m.group(1).trim() : "See CHANGELOG.md"
     }
-    type = BETA
+    type = STABLE
     modLoaders.add('neoforge')
-    dryRun = providers.environmentVariable('CURSEFORGE_TOKEN').getOrNull() == null ||
+    dryRun = providers.environmentVariable('CURSEFORGE_TOKEN').getOrElse('').isBlank() ||
             (providers.gradleProperty('curseforge_project_id').getOrElse('0') in ['', '0'])
 
     curseforge {
