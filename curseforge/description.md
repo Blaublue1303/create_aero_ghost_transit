@@ -15,7 +15,7 @@ A server-side helper for **Create Aeronautics: Automated Logistics**. Long autom
 
 ## Needs
 
-- Minecraft 1.21.1, NeoForge, **Create Aeronautics: Automated Logistics** 0.6.2 or newer (0.7.0 tested), Create, Sable.
+- Minecraft 1.21.1, NeoForge, **Create Aeronautics: Automated Logistics** 0.5.2 or newer (0.6.2 and 0.7.0 tested, 0.5.2 and 0.6.1 start-checked), Create, Sable.
 - Install on the **server**. Install on clients too to see the black box (clients without the mod can join and simply see no box).
 - Without Automated Logistics (or with an unknown version) the mod switches itself off with a clear message in the log.
 
@@ -25,6 +25,6 @@ A server-side helper for **Create Aeronautics: Automated Logistics**. Long autom
 
 ## Tested and not tested
 
-Tested automatically: server start with Automated Logistics 0.6.2 and 0.7.0 and without it, the black box on a real client, and frame rate and server time with a real ship against the box (large ships: the box is cheaper). **Not yet tested on a real built route:** restoring mid-route, releasing the chunk hold, restart during a trip, coupled cars, onboard redstone. Please report problems on the issue tracker.
+Tested automatically: server start with Automated Logistics 0.5.2, 0.6.1, 0.6.2 and 0.7.0 and without it, the black box on a real client, and frame rate and server time with a real ship against the box (large ships: the box is cheaper). **Not yet tested on a real built route:** restoring mid-route, releasing the chunk hold, restart during a trip, coupled cars, onboard redstone. Please report problems on the issue tracker.
 
 License: MIT. Source: https://github.com/Blaublue1303/create_aero_ghost_transit

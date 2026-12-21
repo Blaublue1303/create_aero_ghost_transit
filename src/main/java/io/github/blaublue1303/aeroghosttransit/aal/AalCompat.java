@@ -21,7 +21,7 @@ import net.neoforged.fml.ModList;
  */
 public final class AalCompat {
     private static final Logger LOGGER = LogUtils.getLogger();
-    public static final String MIN_VERSION = "0.6.2";
+    public static final String MIN_VERSION = "0.5.2";
     /** Versions whose source was checked by hand. Newer ones are used if every name check passes. */
     public static final List<String> CHECKED_VERSIONS = List.of("0.6.2", "0.7.0");
 
