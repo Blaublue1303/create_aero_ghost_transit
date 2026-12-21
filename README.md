@@ -42,3 +42,7 @@ the mod switches itself off with a log message. Install on server and clients; c
 ## License
 
 MIT
+
+## Config (0.2.0)
+- Server (`serverconfig/aeroghosttransit-server.toml`): `materializeDistance`, `ghostDistance`, `maxGhostsPerPlayer`, `updateIntervalTicks`, `driveActiveFrequency`.
+- Client (`config/aeroghosttransit-client.toml`): `ghostRendering`, `ghostColor`, `faceShading`, `maxVisibleGhosts`.
