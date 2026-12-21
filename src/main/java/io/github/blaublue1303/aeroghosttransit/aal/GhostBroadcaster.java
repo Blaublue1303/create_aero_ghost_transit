@@ -47,6 +47,10 @@ final class GhostBroadcaster {
             if (!LodPolicy.ghostRecipient(distance, loaded, materialize, ghost)) {
                 continue;
             }
+            Set<RouteId> already = current.get(player.getUUID());
+            if (already != null && already.size() >= Config.MAX_GHOSTS_PER_PLAYER.get()) {
+                continue;
+            }
             if (payload == null) {
                 payload = new GhostPayload(routeId.value(), vehicleId, pos.x, pos.y, pos.z, (float) rot.x,
                         (float) rot.y, (float) rot.z, (float) rot.w, (float) box.minX(), (float) box.minY(),

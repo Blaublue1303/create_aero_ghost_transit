@@ -34,6 +34,10 @@ public final class Config {
             .comment("How often (ticks) players are checked and box positions are sent.")
             .defineInRange("updateIntervalTicks", 10, 1, 200);
 
+    public static final ModConfigSpec.IntValue MAX_GHOSTS_PER_PLAYER = BUILDER
+            .comment("A player gets at most this many boxes at the same time (bandwidth limit for huge networks).")
+            .defineInRange("maxGhostsPerPlayer", 64, 1, 1024);
+
     public static final ModConfigSpec.ConfigValue<List<? extends String>> DRIVE_ACTIVE_FREQUENCY = BUILDER
             .comment("Two item ids, e.g. [\"minecraft:redstone\", \"minecraft:lever\"]. While Automated Logistics flies a",
                     "loaded ship, a Redstone Link signal is sent on this frequency, so the ship's own drive can be switched",

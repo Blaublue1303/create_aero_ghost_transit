@@ -25,6 +25,9 @@ public final class AeroGhostTransit {
 
     public AeroGhostTransit(IEventBus modBus, ModContainer container) {
         container.registerConfig(ModConfig.Type.SERVER, Config.SPEC);
+        if (FMLEnvironment.dist.isClient()) {
+            container.registerConfig(ModConfig.Type.CLIENT, ClientConfig.SPEC);
+        }
         modBus.addListener(Network::register);
         NeoForge.EVENT_BUS.addListener((RegisterCommandsEvent e) -> AeroGhostCommand.register(e.getDispatcher()));
         if (ModList.get().isLoaded(AalMixinPlugin.AAL_MOD_ID)) {

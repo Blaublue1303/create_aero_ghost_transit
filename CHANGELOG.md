@@ -1,5 +1,11 @@
 # Changelog
 
+## [0.2.0]
+- New client config `aeroghosttransit-client.toml`: `ghostRendering` (switch the boxes off), `ghostColor` (#RRGGBB), `faceShading` (sides and bottom a bit darker, so the box looks solid) and `maxVisibleGhosts` (only the nearest boxes are drawn).
+- New server config `maxGhostsPerPlayer` (bandwidth limit on huge networks).
+- The box is now a very dark blue-grey with shading instead of flat black. Set `ghostColor` to `#000000` for the old look.
+- Unit tests for the new colour, shading and nearest-first logic.
+
 ## [0.1.2]
 - Verified with Sable 2.0.7 (server start test in CI). No behaviour change.
 
