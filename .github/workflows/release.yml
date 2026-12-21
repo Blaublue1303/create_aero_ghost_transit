@@ -1,8 +1,8 @@
 name: Release
 
+# CurseForge upload is central: Blaublue1303/curseforge_upload (workflow upload.yml).
 # Automatic: every push to the default branch checks whether the tag "v<mod_version>" exists. If not, the workflow
-# builds the jar, uploads it to CurseForge (only with the repository secret CURSEFORGE_TOKEN, otherwise a dry run),
-# and creates the tag and the GitHub release with the jar attached. So a new version needs only a higher
+# builds the jar, and creates the tag and the GitHub release with the jar attached. So a new version needs only a higher
 # mod_version in gradle.properties plus a CHANGELOG.md section, merged into the default branch.
 # Manual: pushing a tag "v<version>" or "Run workflow" works as well (the tag must match mod_version).
 
@@ -44,9 +44,7 @@ jobs:
       - if: steps.ver.outputs.needed == 'true'
         uses: gradle/actions/setup-gradle@v4
       - if: steps.ver.outputs.needed == 'true'
-        run: ./gradlew build publishMods
-        env:
-          CURSEFORGE_TOKEN: ${{ secrets.CURSEFORGE_TOKEN }}
+        run: ./gradlew build
       - if: steps.ver.outputs.needed == 'true'
         uses: softprops/action-gh-release@v2
         with:
