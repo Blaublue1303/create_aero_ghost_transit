@@ -2,6 +2,7 @@ package io.github.blaublue1303.aeroghosttransit.client;
 
 import io.github.blaublue1303.aeroghosttransit.net.GhostPayload;
 import io.github.blaublue1303.aeroghosttransit.net.GhostRemovePayload;
+import io.github.blaublue1303.aeroghosttransit.net.GhostShapePayload;
 
 /** Client side of the two payloads. Only loaded on a client. */
 public final class ClientPayloads {
@@ -10,6 +11,10 @@ public final class ClientPayloads {
 
     public static void ghost(GhostPayload payload) {
         GhostClientState.update(payload);
+    }
+
+    public static void shape(GhostShapePayload payload) {
+        GhostShapes.put(payload.vehicleId(), payload.shape());
     }
 
     public static void remove(GhostRemovePayload payload) {

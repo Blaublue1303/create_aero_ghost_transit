@@ -23,11 +23,18 @@ public final class Network {
                 (payload, context) -> context.enqueueWork(() -> ClientPayloads.ghost(payload)));
         registrar.playToClient(GhostRemovePayload.TYPE, GhostRemovePayload.CODEC,
                 (payload, context) -> context.enqueueWork(() -> ClientPayloads.remove(payload)));
+        // since 0.3.0; optional like the others, so 0.2.0 on the other side still works (plain box)
+        registrar.playToClient(GhostShapePayload.TYPE, GhostShapePayload.CODEC,
+                (payload, context) -> context.enqueueWork(() -> ClientPayloads.shape(payload)));
+    }
+
+    public static boolean canReceive(ServerPlayer player, CustomPacketPayload.Type<?> type) {
+        return player.connection != null && player.connection.hasChannel(type);
     }
 
     /** Sends only if the player's client has this mod. */
     public static void send(ServerPlayer player, CustomPacketPayload payload) {
-        if (player.connection != null && player.connection.hasChannel(payload.type())) {
+        if (canReceive(player, payload.type())) {
             player.connection.send(payload);
         }
     }

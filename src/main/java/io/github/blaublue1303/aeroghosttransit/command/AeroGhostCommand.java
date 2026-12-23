@@ -13,7 +13,7 @@ import net.minecraft.commands.CommandSourceStack;
 import net.minecraft.commands.Commands;
 import net.minecraft.network.chat.Component;
 
-/** {@code /aeroghost status} (operators only). */
+/** {@code /aeroghost status} and {@code /aeroghost retry} (operators only). */
 public final class AeroGhostCommand {
     private AeroGhostCommand() {
     }
@@ -21,7 +21,15 @@ public final class AeroGhostCommand {
     public static void register(CommandDispatcher<CommandSourceStack> dispatcher) {
         dispatcher.register(Commands.literal("aeroghost")
                 .requires(source -> source.hasPermission(2))
-                .then(Commands.literal("status").executes(ctx -> status(ctx.getSource()))));
+                .then(Commands.literal("status").executes(ctx -> status(ctx.getSource())))
+                .then(Commands.literal("retry").executes(ctx -> retry(ctx.getSource()))));
+    }
+
+    private static int retry(CommandSourceStack source) {
+        int count = AalCompat.active() ? TransitController.retryBlocked() : 0;
+        source.sendSuccess(() -> Component.literal(count == 0 ? "No blocked ship." : count + " blocked ship(s) will be "
+                + "tried again as soon as a player is near.").withStyle(ChatFormatting.GOLD), true);
+        return count;
     }
 
     private static int status(CommandSourceStack source) {

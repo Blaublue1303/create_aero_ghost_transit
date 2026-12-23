@@ -21,9 +21,9 @@ import net.neoforged.fml.ModList;
  */
 public final class AalCompat {
     private static final Logger LOGGER = LogUtils.getLogger();
-    public static final String MIN_VERSION = "0.6.2";
-    /** Versions whose source was checked by hand. Newer ones are used if every name check passes. */
-    public static final List<String> CHECKED_VERSIONS = List.of("0.6.2", "0.7.0");
+    public static final String MIN_VERSION = "0.5.0";
+    /** Versions whose code was checked by hand. Newer ones are used if every name check passes. */
+    public static final List<String> CHECKED_VERSIONS = List.of("0.5.0", "0.5.1", "0.5.2", "0.6.0", "0.6.1", "0.6.2", "0.7.0");
 
     private static Boolean active;
     private static String status = "not checked yet";
@@ -101,21 +101,7 @@ public final class AalCompat {
 
     private static void checkNames(List<String> missing) throws ClassNotFoundException {
         String pkg = "net.sprocketgames.create_aeronautics_automated_logistics.";
-        Class<?> service = Class.forName(pkg + "service.VehicleRoutePlaybackService");
-        Class<?> playback = Class.forName(pkg + "service.VehicleRoutePlaybackService$ActivePlayback");
-        method(service, "tickUnloadedTransit", missing, ServerLevel.class, Optional.class, playback);
-        method(service, "tryMaterializeUnloadedShip", missing, ServerLevel.class, playback, boolean.class);
-        try {
-            service.getDeclaredField("activePlaybacks");
-        } catch (NoSuchFieldException e) {
-            missing.add("VehicleRoutePlaybackService.activePlaybacks");
-        }
-        for (String name : List.of("route", "controller", "guidancePosition", "guidanceRotation",
-                "restoreCatchPosition", "restoreCatchRotation", "isRestoring", "isUnloadedTransit", "isWaiting",
-                "requiresStationContext", "requiresDockLock", "isDockQueueHeld", "isPaused", "targetIndex")) {
-            method(playback, name, missing);
-        }
-        method(playback, "awaitingMaterialization", missing, boolean.class);
+        Playback.resolve(missing);
         Class<?> forceLoad = Class.forName(pkg + "service.SableSubLevelForceLoadService");
         method(forceLoad, "releaseDockStop", missing, ServerLevel.class, Class.forName(pkg + "route.Route"), String.class);
         Class<?> resultType = Class.forName(pkg + "service.ShipMaterializationService$MaterializationResultType");
@@ -128,9 +114,6 @@ public final class AalCompat {
                 missing.add("MaterializationResultType." + constant);
             }
         }
-        if (!TransitController.serviceAccessorApplied()) {
-            missing.add("mixin PlaybackServiceAccessor");
-        }
         if (!AalMixinPlugin.unloadedTickHooked()) {
             missing.add("mixin hook in tickUnloadedTransit");
         }
@@ -139,9 +122,6 @@ public final class AalCompat {
             LOGGER.warn("Aero Ghost Transit: result hook in tryMaterializeUnloadedShip not found ({}); after {} failed "
                     + "restores in a row a route is left alone", AalMixinPlugin.resultDiagnostic(),
                     TransitController.MAX_FAILED_ATTEMPTS);
-        }
-        if (TransitController.tryMaterializeMethod() == null) {
-            missing.add("VehicleRoutePlaybackService.tryMaterializeUnloadedShip (reflection)");
         }
     }
 

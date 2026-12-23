@@ -1,6 +1,5 @@
 package io.github.blaublue1303.aeroghosttransit.aal;
 
-import java.lang.reflect.Method;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.HashSet;
@@ -28,8 +27,6 @@ import io.github.blaublue1303.aeroghosttransit.Config;
 import io.github.blaublue1303.aeroghosttransit.logic.GhostBox;
 import io.github.blaublue1303.aeroghosttransit.logic.GhostSendPolicy;
 import io.github.blaublue1303.aeroghosttransit.logic.LodPolicy;
-import io.github.blaublue1303.aeroghosttransit.mixin.ActivePlaybackAccessor;
-import io.github.blaublue1303.aeroghosttransit.mixin.PlaybackServiceAccessor;
 
 import net.minecraft.core.BlockPos;
 import net.minecraft.server.MinecraftServer;
@@ -39,8 +36,6 @@ import net.minecraft.world.phys.Vec3;
 import net.sprocketgames.create_aeronautics_automated_logistics.route.Route;
 import net.sprocketgames.create_aeronautics_automated_logistics.route.RouteId;
 import net.sprocketgames.create_aeronautics_automated_logistics.route.RouteRotation;
-import net.sprocketgames.create_aeronautics_automated_logistics.route.TransportMode;
-import net.sprocketgames.create_aeronautics_automated_logistics.service.AutomatedLogisticsServices;
 import net.sprocketgames.create_aeronautics_automated_logistics.service.SableSubLevelForceLoadService;
 import net.sprocketgames.create_aeronautics_automated_logistics.service.ShipMaterializationService.MaterializationResultType;
 import net.sprocketgames.create_aeronautics_automated_logistics.service.VehicleRoutePlaybackService;
@@ -49,7 +44,7 @@ import net.sprocketgames.create_aeronautics_automated_logistics.vehicle.VehicleC
 /**
  * The level-of-detail logic. Never loads, moves or teleports a ship itself: bringing a ship back is always AAL's own
  * {@code tryMaterializeUnloadedShip}; unloading is Sable's normal chunk unloading. Only airship routes
- * ({@link TransportMode#AIRSHIP}) are touched, {@code TRAIN} (Simurail) stays as it is.
+ * are touched, trains (Simurail) stay as they are.
  */
 public final class TransitController {
     private static final Logger LOGGER = LogUtils.getLogger();
@@ -68,8 +63,11 @@ public final class TransitController {
     static final int VELOCITY_TICKS = 4;
     /** Faster than this (blocks per tick) is a jump, not movement. */
     private static final double MAX_GHOST_SPEED = 40.0D;
-    private static Method tryMaterialize;
-    private static boolean tryMaterializeLooked;
+    private static final ShapeScanner SCANNER = new ShapeScanner();
+    /** After a ship was unloaded only the real distance counts for this long, so it does not flicker. */
+    private static final int LOOKAHEAD_PAUSE_TICKS = 200;
+    /** Self test only: counts as one more player at this position. */
+    static Vec3 testObserver;
     private static long serverTick;
 
     private TransitController() {
@@ -91,7 +89,13 @@ public final class TransitController {
         long materializedAt;
         long lastMeasured = Long.MIN_VALUE;
         String blockedReason;
+        /** When a blocked route is tried again, in {@link #serverTick}. */
+        long retryAt = Long.MAX_VALUE;
+        long unloadedAt = -LOOKAHEAD_PAUSE_TICKS;
+        ServerLevel level;
         double nearestDistance = Double.POSITIVE_INFINITY;
+        /** Closest distance to any player within the next {@code restoreLookaheadTicks}. */
+        double approachDistance = Double.POSITIVE_INFINITY;
         String nearestName = "-";
         Vec3 position = Vec3.ZERO;
         /** Positions of the last {@link #VELOCITY_TICKS} ticks, for the velocity sent with the box. */
@@ -118,7 +122,7 @@ public final class TransitController {
             return false;
         }
         try {
-            return beforeUnloadedTickUnsafe(service, level, (ActivePlaybackAccessor) playback);
+            return beforeUnloadedTickUnsafe(service, level, new Playback(playback));
         } catch (RuntimeException | LinkageError e) {
             LOGGER.error("Aero Ghost Transit: unexpected error, switching the mid-route restore off for this run", e);
             AalCompat.disableAtRuntime(e.toString());
@@ -127,9 +131,9 @@ public final class TransitController {
     }
 
     private static boolean beforeUnloadedTickUnsafe(VehicleRoutePlaybackService service, ServerLevel level,
-            ActivePlaybackAccessor p) throws RuntimeException {
-        Route route = p.aeroghost$route();
-        if (route.transportMode() != TransportMode.AIRSHIP) {
+            Playback p) {
+        Route route = p.route();
+        if (!Playback.isAirship(route)) {
             return false;
         }
         RouteState st = STATES.computeIfAbsent(route.id(), id -> new RouteState());
@@ -138,14 +142,14 @@ public final class TransitController {
             return false;
         }
         // AAL handles dock stops itself; paused, queued or already catching playbacks are left alone
-        if (p.aeroghost$isPaused() || p.aeroghost$isDockQueueHeld() || p.aeroghost$isRestoring()) {
+        if (p.isPaused() || p.isDockQueueHeld() || p.isRestoring()) {
             return false;
         }
-        if (p.aeroghost$isWaiting()) {
-            if (p.aeroghost$requiresStationContext()) {
+        if (p.isWaiting()) {
+            if (p.requiresStationContext()) {
                 return false;
             }
-        } else if (!p.aeroghost$isUnloadedTransit()) {
+        } else if (!p.isUnloadedTransit()) {
             return false;
         }
         Optional<UUID> vehicleId = route.linkedController().vehicleId();
@@ -161,13 +165,13 @@ public final class TransitController {
             // the ship is live already: never create a second one
             return false;
         }
-        Vec3 target = p.aeroghost$restoreCatchPosition();
+        Vec3 target = p.restoreCatchPosition();
         BlockPos block = BlockPos.containing(target);
         if (!level.isLoaded(block) || !level.isPositionEntityTicking(block)) {
             st.phase = Phase.WAITING_FOR_CHUNK;
             return false;
         }
-        if (otherSubLevelInTheWay(level, container, vehicleId.get(), target, p.aeroghost$restoreCatchRotation())) {
+        if (otherSubLevelInTheWay(level, container, vehicleId.get(), target, p.restoreCatchRotation())) {
             if (st.phase != Phase.WAITING_FOR_SPACE) {
                 LOGGER.debug("Aero Ghost Transit: route {} waits, another sub-level is where the ship would appear",
                         route.id().value());
@@ -176,16 +180,9 @@ public final class TransitController {
             return false;
         }
 
-        Method method = tryMaterializeMethod();
-        Object outcome;
         MaterializationResults.clearLast();
-        try {
-            outcome = method.invoke(service, level, p, false);
-        } catch (ReflectiveOperationException e) {
-            throw new IllegalStateException("tryMaterializeUnloadedShip failed", e);
-        }
+        String name = p.tryMaterialize(service, level);
         MaterializationResultType type = MaterializationResults.takeLast();
-        String name = outcome instanceof Enum<?> e ? e.name() : String.valueOf(outcome);
         if ("MATERIALIZED".equals(name)) {
             st.pendingRelease = true;
             st.materializedAt = serverTick;
@@ -203,12 +200,15 @@ public final class TransitController {
         }
         if (type == MaterializationResultType.STORED_BODY_AMBIGUOUS || type == MaterializationResultType.STORED_BODY_CORRUPT) {
             st.blockedReason = type.name();
+            st.retryAt = Long.MAX_VALUE;
             st.phase = Phase.BLOCKED;
             LOGGER.warn("Aero Ghost Transit: route {} (ship {}) was not brought back: Automated Logistics reports {}. "
                     + "Nothing is forced, the route keeps running unloaded.", route.id().value(), vehicleId.get(), type);
         }
         if ("FAILED".equals(name) && st.blockedReason == null && ++st.failedInARow >= MAX_FAILED_ATTEMPTS) {
             st.blockedReason = type != null ? type.name() : "FAILED " + MAX_FAILED_ATTEMPTS + "x";
+            int retry = Config.RETRY_BLOCKED_SECONDS.get();
+            st.retryAt = retry == 0 ? Long.MAX_VALUE : serverTick + retry * 20L;
             st.phase = Phase.BLOCKED;
             LOGGER.warn("Aero Ghost Transit: route {} (ship {}) could not be brought back {} times in a row ({}). "
                     + "Nothing is forced, the route keeps running unloaded.", route.id().value(), vehicleId.get(),
@@ -218,7 +218,7 @@ public final class TransitController {
                 || type == MaterializationResultType.CONTROLLER_REGISTRATION_WAITING;
         if (!sableStillWorking) {
             // our retries must not leave AAL thinking a restore is running (that flag is saved with the playback)
-            p.aeroghost$awaitingMaterialization(false);
+            p.clearAwaitingMaterialization();
         }
         return false;
     }
@@ -234,28 +234,6 @@ public final class TransitController {
             }
         }
         return false;
-    }
-
-    static Method tryMaterializeMethod() {
-        if (!tryMaterializeLooked) {
-            tryMaterializeLooked = true;
-            try {
-                Class<?> playback = Class.forName(
-                        "net.sprocketgames.create_aeronautics_automated_logistics.service.VehicleRoutePlaybackService$ActivePlayback");
-                Method m = VehicleRoutePlaybackService.class.getDeclaredMethod("tryMaterializeUnloadedShip",
-                        ServerLevel.class, playback, boolean.class);
-                m.setAccessible(true);
-                tryMaterialize = m;
-            } catch (ReflectiveOperationException | RuntimeException e) {
-                LOGGER.error("Aero Ghost Transit: tryMaterializeUnloadedShip not usable", e);
-                tryMaterialize = null;
-            }
-        }
-        return tryMaterialize;
-    }
-
-    static boolean serviceAccessorApplied() {
-        return ((Object) AutomatedLogisticsServices.PLAYBACK) instanceof PlaybackServiceAccessor;
     }
 
     // ------------------------------------------------------------------------------------------------------------
@@ -282,36 +260,47 @@ public final class TransitController {
     private static void tickUnsafe(MinecraftServer server) {
         int interval = Config.UPDATE_INTERVAL_TICKS.get();
         boolean intervalTick = serverTick % interval == 0;
-        Map<RouteId, Object> playbacks = ((PlaybackServiceAccessor) (Object) AutomatedLogisticsServices.PLAYBACK)
-                .aeroghost$activePlaybacks();
+        Map<RouteId, Object> playbacks = Playback.all();
+        SCANNER.tick();
         Set<RouteId> seen = new HashSet<>();
         if (intervalTick) {
             GHOSTS.beginPass();
         }
         for (Map.Entry<RouteId, Object> entry : List.copyOf(playbacks.entrySet())) {
-            ActivePlaybackAccessor p = (ActivePlaybackAccessor) entry.getValue();
-            Route route = p.aeroghost$route();
-            if (route.transportMode() != TransportMode.AIRSHIP) {
+            Playback p = new Playback(entry.getValue());
+            Route route = p.route();
+            if (!Playback.isAirship(route)) {
                 continue;
             }
             ServerLevel level = server.getLevel(route.dimension());
             if (level == null) {
                 continue;
             }
+            RouteState st = STATES.get(entry.getKey());
+            if (LodPolicy.nameMatches(route.name(), Config.EXCLUDED_ROUTES.get())
+                    && (st == null || !st.pendingRelease)) {
+                continue;
+            }
+            if (st == null) {
+                st = new RouteState();
+                STATES.put(entry.getKey(), st);
+            }
             seen.add(entry.getKey());
-            RouteState st = STATES.computeIfAbsent(entry.getKey(), id -> new RouteState());
             st.route = route;
-            VehicleController controller = p.aeroghost$controller();
+            st.level = level;
+            VehicleController controller = p.controller();
             boolean loaded = controller != null && controller.isLoaded(level) && controller.isAssembled();
             st.loaded = loaded;
             if (loaded) {
                 st.blockedReason = null;
                 st.failedInARow = 0;
+            } else if (st.blockedReason != null && serverTick >= st.retryAt) {
+                unblock(st);
             }
             if (st.pendingRelease) {
-                handleLeaseRelease(level, p, st, loaded);
+                handleLeaseRelease(p, st, loaded);
             }
-            DriveSignal.update(level, entry.getKey(), loaded && !p.aeroghost$isPaused(),
+            DriveSignal.update(level, entry.getKey(), loaded && !p.isPaused(),
                     route.linkedController().controllerPos().orElse(null));
             Vec3 pos;
             Optional<RouteRotation> rot;
@@ -319,8 +308,8 @@ public final class TransitController {
                 pos = controller.position();
                 rot = controller.routeRotation();
             } else {
-                pos = p.aeroghost$restoreCatchPosition();
-                rot = p.aeroghost$restoreCatchRotation();
+                pos = p.restoreCatchPosition();
+                rot = p.restoreCatchRotation();
             }
             Vec3 velocity = velocity(st, pos);
             Optional<UUID> vehicleId = route.linkedController().vehicleId();
@@ -328,22 +317,24 @@ public final class TransitController {
                 if (Config.GHOST_ENABLED.get() && st.ghostRecipients > 0 && st.sentPosition != null
                         && GhostSendPolicy.sendEarly(st.sentPosition, st.sentVelocity, serverTick - st.sentTick,
                                 new double[] {pos.x, pos.y, pos.z}, interval)) {
-                    sendGhost(server, level, entry.getKey(), vehicleId, st, pos, rot, velocity, loaded, interval);
+                    GHOSTS.sendNow(ghost(server, level, entry.getKey(), vehicleId, st, pos, rot, velocity, loaded, interval));
                 }
                 continue;
             }
 
             st.position = pos;
-            ServerPlayer nearest = nearestPlayer(level, pos);
-            st.nearestDistance = nearest == null ? Double.POSITIVE_INFINITY : Math.sqrt(nearest.distanceToSqr(pos));
-            st.nearestName = nearest == null ? "-" : nearest.getGameProfile().getName();
+            updateNearest(level, st, pos, velocity);
 
             double d = Config.MATERIALIZE_DISTANCE.get();
             double h = Config.UNLOAD_HYSTERESIS.get();
             st.nearAfterUnload = LodPolicy.nearAfterUnload(st.nearAfterUnload, st.wasLoaded, loaded,
                     st.nearestDistance, d, h);
+            if (st.wasLoaded && !loaded) {
+                st.unloadedAt = serverTick;
+            }
             st.wasLoaded = loaded;
-            st.wantMaterialize = !loaded && st.nearestDistance < LodPolicy.materializeLimit(d, h, st.nearAfterUnload);
+            st.wantMaterialize = !loaded && LodPolicy.wantRestore(st.nearestDistance, st.approachDistance,
+                    st.nearAfterUnload, serverTick - st.unloadedAt < LOOKAHEAD_PAUSE_TICKS, d, h);
             st.phase = phase(p, st, loaded);
 
             if (loaded && vehicleId.isPresent()
@@ -353,7 +344,7 @@ public final class TransitController {
             }
 
             if (Config.GHOST_ENABLED.get()) {
-                sendGhost(server, level, entry.getKey(), vehicleId, st, pos, rot, velocity, loaded, interval);
+                GHOSTS.offer(ghost(server, level, entry.getKey(), vehicleId, st, pos, rot, velocity, loaded, interval));
             } else {
                 st.ghostRecipients = 0;
             }
@@ -361,30 +352,31 @@ public final class TransitController {
         if (intervalTick) {
             GHOSTS.endPass(server);
         }
-        // playbacks that ended: AAL released its own leases ("playback_completed" / "playback_failed")
-        STATES.keySet().removeIf(id -> {
-            if (seen.contains(id)) {
+        STATES.entrySet().removeIf(e -> {
+            if (seen.contains(e.getKey())) {
                 return false;
             }
-            DriveSignal.remove(id);
+            // AAL releases its lease when a route completes or fails, but not when it is stopped by hand
+            releaseLease(e.getValue(), "aeroghosttransit_route_gone");
+            DriveSignal.remove(e.getKey());
             return true;
         });
     }
 
-    private static Phase phase(ActivePlaybackAccessor p, RouteState st, boolean loaded) {
-        if (p.aeroghost$isPaused()) {
+    private static Phase phase(Playback p, RouteState st, boolean loaded) {
+        if (p.isPaused()) {
             return Phase.PAUSED;
         }
         if (st.blockedReason != null) {
             return Phase.BLOCKED;
         }
-        if (p.aeroghost$isRestoring()) {
+        if (p.isRestoring()) {
             return Phase.CATCHING;
         }
         if (loaded) {
             return Phase.LOADED;
         }
-        if (p.aeroghost$isWaiting() && p.aeroghost$requiresStationContext()) {
+        if (p.isWaiting() && p.requiresStationContext()) {
             return Phase.DOCK_STOP;
         }
         if (st.phase == Phase.WAITING_FOR_CHUNK || st.phase == Phase.WAITING_FOR_SPACE) {
@@ -398,18 +390,18 @@ public final class TransitController {
      * finished mid-route the lease has to go, or the ship would stay loaded forever. At a real dock stop the lease
      * belongs to AAL and is not touched.
      */
-    private static void handleLeaseRelease(ServerLevel level, ActivePlaybackAccessor p, RouteState st, boolean loaded) {
-        if (p.aeroghost$isWaiting() && p.aeroghost$requiresDockLock()) {
+    private static void handleLeaseRelease(Playback p, RouteState st, boolean loaded) {
+        if (p.isWaiting() && p.requiresDockLock()) {
             st.pendingRelease = false; // AAL's dock stop owns the lease now
             return;
         }
         long age = serverTick - st.materializedAt;
         boolean release;
         String reason;
-        if (p.aeroghost$isRestoring()) {
+        if (p.isRestoring()) {
             release = age > MAX_LEASE_TICKS;
             reason = "aeroghosttransit_catch_timeout";
-        } else if (loaded && !p.aeroghost$isUnloadedTransit()) {
+        } else if (loaded && !p.isUnloadedTransit()) {
             release = true;
             reason = "aeroghosttransit_catch_finished";
         } else if (!loaded) {
@@ -420,26 +412,62 @@ public final class TransitController {
             reason = "aeroghosttransit_catch_timeout";
         }
         if (release) {
-            SableSubLevelForceLoadService.releaseDockStop(level, st.route, reason);
-            st.pendingRelease = false;
-            LOGGER.debug("Aero Ghost Transit: released Sable lease of route {} ({})", st.route.id().value(), reason);
+            releaseLease(st, reason);
         }
     }
 
-    private static ServerPlayer nearestPlayer(ServerLevel level, Vec3 pos) {
-        ServerPlayer best = null;
-        double bestSq = Double.MAX_VALUE;
-        for (ServerPlayer player : level.players()) {
-            if (player.isSpectator()) {
-                continue;
-            }
-            double sq = player.distanceToSqr(pos);
-            if (sq < bestSq) {
-                bestSq = sq;
-                best = player;
+    /** Gives back the lease AAL took for a restore of ours, if there is one. */
+    private static void releaseLease(RouteState st, String reason) {
+        if (!st.pendingRelease || st.level == null) {
+            return;
+        }
+        st.pendingRelease = false;
+        SableSubLevelForceLoadService.releaseDockStop(st.level, st.route, reason);
+        LOGGER.debug("Aero Ghost Transit: released Sable lease of route {} ({})", st.route.id().value(), reason);
+    }
+
+    private static void unblock(RouteState st) {
+        st.blockedReason = null;
+        st.failedInARow = 0;
+        st.retryAt = Long.MAX_VALUE;
+        st.phase = Phase.UNLOADED;
+    }
+
+    /** {@code /aeroghost retry}: tries all blocked ships again. Returns how many there were. */
+    public static int retryBlocked() {
+        int count = 0;
+        for (RouteState st : STATES.values()) {
+            if (st.blockedReason != null) {
+                unblock(st);
+                count++;
             }
         }
-        return best;
+        return count;
+    }
+
+    /** Nearest player now, and how close the ship comes to any player if it flies on for a moment. */
+    private static void updateNearest(ServerLevel level, RouteState st, Vec3 pos, Vec3 velocity) {
+        st.nearestDistance = Double.POSITIVE_INFINITY;
+        st.approachDistance = Double.POSITIVE_INFINITY;
+        st.nearestName = "-";
+        for (ServerPlayer player : level.players()) {
+            if (!player.isSpectator()) {
+                consider(st, pos, velocity, player.position(), player.getGameProfile().getName());
+            }
+        }
+        if (testObserver != null) {
+            consider(st, pos, velocity, testObserver, "self test");
+        }
+    }
+
+    private static void consider(RouteState st, Vec3 pos, Vec3 velocity, Vec3 player, String name) {
+        double distance = player.distanceTo(pos);
+        if (distance < st.nearestDistance) {
+            st.nearestDistance = distance;
+            st.nearestName = name;
+        }
+        st.approachDistance = Math.min(st.approachDistance, LodPolicy.approachDistance(player.x, player.y, player.z,
+                pos.x, pos.y, pos.z, velocity.x, velocity.y, velocity.z, Config.RESTORE_LOOKAHEAD_TICKS.get()));
     }
 
     /** Remembers the ship size as a box around the controller, in the ship's own frame. */
@@ -455,6 +483,10 @@ public final class TransitController {
         if (plot != null && plot.contains(new org.joml.Vector3d(anchor.x, anchor.y, anchor.z))) {
             box = new GhostBox(plot.minX() - anchor.x, plot.minY() - anchor.y, plot.minZ() - anchor.z,
                     plot.maxX() + 1 - anchor.x, plot.maxY() + 1 - anchor.y, plot.maxZ() + 1 - anchor.z);
+            int resolution = Config.SHAPE_RESOLUTION.get();
+            if (resolution > 0 && Config.GHOST_ENABLED.get() && box.isSane()) {
+                SCANNER.request(ship, anchor, plot, resolution);
+            }
         }
         if (box == null || !box.isSane()) {
             // fallback: world bounds turned back into the ship frame (a bit too big if the ship is rotated)
@@ -472,9 +504,15 @@ public final class TransitController {
     }
 
     public static void shutdown(MinecraftServer server, String reason) {
-        for (RouteId id : List.copyOf(STATES.keySet())) {
-            DriveSignal.remove(id);
+        for (Map.Entry<RouteId, RouteState> e : List.copyOf(STATES.entrySet())) {
+            DriveSignal.remove(e.getKey());
+            try {
+                releaseLease(e.getValue(), "aeroghosttransit_off");
+            } catch (RuntimeException | LinkageError error) {
+                LOGGER.warn("Aero Ghost Transit: could not release the lease of route {}", e.getKey().value(), error);
+            }
         }
+        SCANNER.clear();
         if (server != null) {
             GHOSTS.removeAll(server);
         }
@@ -485,6 +523,7 @@ public final class TransitController {
 
     public static void serverStopped() {
         STATES.clear();
+        SCANNER.clear();
         GHOSTS.clear();
         DriveSignal.clear();
         MaterializationResults.clear();
@@ -499,7 +538,7 @@ public final class TransitController {
             String state = st.phase == Phase.BLOCKED && st.blockedReason != null
                     ? "BLOCKED (" + st.blockedReason + ")" : st.phase.name();
             lines.add(String.format(Locale.ROOT,
-                    "%s %s | %s | %.0f %.0f %.0f | nearest %s (%s) | box to %d | restored %dx%s%s",
+                    "%s %s | %s | %.0f %.0f %.0f | nearest %s (%s) | sent to %d | restored %dx%s%s",
                     id.value().toString().substring(0, 8),
                     st.route == null ? "" : st.route.name(),
                     state, p.x, p.y, p.z, st.nearestName,
@@ -529,14 +568,20 @@ public final class TransitController {
         return v;
     }
 
-    private static void sendGhost(MinecraftServer server, ServerLevel level, RouteId id, Optional<UUID> vehicleId,
-            RouteState st, Vec3 pos, Optional<RouteRotation> rot, Vec3 velocity, boolean loaded, int interval) {
-        GhostBox box = ShipSizes.get(server).box(vehicleId.orElse(null));
-        st.ghostRecipients = GHOSTS.offer(level, id, vehicleId, pos,
-                rot.map(RouteRotation::toQuaterniond).orElse(new Quaterniond()), box, velocity, loaded, interval);
+    /** The ship as it is now for the distant view; remembers what was sent for {@link GhostSendPolicy}. */
+    private static GhostBroadcaster.Offer ghost(MinecraftServer server, ServerLevel level, RouteId id,
+            Optional<UUID> vehicleId, RouteState st, Vec3 pos, Optional<RouteRotation> rot, Vec3 velocity,
+            boolean loaded, int interval) {
         st.sentPosition = new double[] {pos.x, pos.y, pos.z};
         st.sentVelocity = new double[] {velocity.x, velocity.y, velocity.z};
         st.sentTick = serverTick;
+        return new GhostBroadcaster.Offer(level, id, vehicleId, pos,
+                rot.map(RouteRotation::toQuaterniond).orElse(new Quaterniond()),
+                ShipSizes.get(server).box(vehicleId.orElse(null)), velocity, loaded, interval, st);
     }
 
+    /** Self test only. */
+    static RouteState stateForTest(RouteId id) {
+        return STATES.get(id);
+    }
 }

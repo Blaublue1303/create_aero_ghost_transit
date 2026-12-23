@@ -1,7 +1,10 @@
 package io.github.blaublue1303.aeroghosttransit.aal;
 
+import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.HashMap;
 import java.util.HashSet;
+import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
@@ -12,8 +15,10 @@ import org.joml.Quaterniond;
 import io.github.blaublue1303.aeroghosttransit.Config;
 import io.github.blaublue1303.aeroghosttransit.logic.GhostBox;
 import io.github.blaublue1303.aeroghosttransit.logic.LodPolicy;
+import io.github.blaublue1303.aeroghosttransit.logic.ShapeGrid;
 import io.github.blaublue1303.aeroghosttransit.net.GhostPayload;
 import io.github.blaublue1303.aeroghosttransit.net.GhostRemovePayload;
+import io.github.blaublue1303.aeroghosttransit.net.GhostShapePayload;
 import io.github.blaublue1303.aeroghosttransit.net.Network;
 
 import net.minecraft.server.MinecraftServer;
@@ -23,66 +28,117 @@ import net.minecraft.world.phys.Vec3;
 import net.sprocketgames.create_aeronautics_automated_logistics.route.RouteId;
 
 /**
- * Sends the black box to the players in range, once per update interval (plus an extra update when the ship does
+ * Sends the distant ships to the players in range, once per update interval (plus an extra update when a ship does
  * not move the way the client expects, see {@code GhostSendPolicy}), and a remove packet to players that are no
- * longer in range (or in another dimension, or the route ended).
+ * longer in range (or in another dimension, or the route ended). With more ships in range than
+ * {@code maxGhostsPerPlayer} a player gets the nearest ones.
  */
 final class GhostBroadcaster {
-    private Map<UUID, Set<RouteId>> sent = new HashMap<>();
-    private Map<UUID, Set<RouteId>> current = new HashMap<>();
+    /** At most this many ship shapes per player and pass, so joining a huge network does not send them all at once. */
+    private static final int SHAPES_PER_PASS = 4;
 
-    void beginPass() {
-        current = new HashMap<>();
+    /** One ship at one moment. */
+    record Offer(ServerLevel level, RouteId routeId, Optional<UUID> vehicleId, Vec3 pos, Quaterniond rot, GhostBox box,
+            Vec3 velocity, boolean loaded, int interval, TransitController.RouteState state) {
+        GhostPayload payload() {
+            return new GhostPayload(routeId.value(), vehicleId, pos.x, pos.y, pos.z, (float) rot.x, (float) rot.y,
+                    (float) rot.z, (float) rot.w, (float) box.minX(), (float) box.minY(), (float) box.minZ(),
+                    (float) box.maxX(), (float) box.maxY(), (float) box.maxZ(), (float) velocity.x,
+                    (float) velocity.y, (float) velocity.z, interval);
+        }
     }
 
-    /** @return number of players that got the box */
-    int offer(ServerLevel level, RouteId routeId, Optional<UUID> vehicleId, Vec3 pos, Quaterniond rot, GhostBox box,
-            Vec3 velocity, boolean loaded, int interval) {
-        double materialize = Config.MATERIALIZE_DISTANCE.get();
-        double ghost = Config.GHOST_DISTANCE.get();
+    private Map<UUID, Set<RouteId>> sent = new HashMap<>();
+    private final Map<UUID, Map<UUID, ShapeGrid>> sentShapes = new HashMap<>();
+    private final List<Offer> offers = new ArrayList<>();
+
+    void beginPass() {
+        offers.clear();
+    }
+
+    /** Collects one ship for this pass; it is sent in {@link #endPass}. */
+    void offer(Offer offer) {
+        offers.add(offer);
+    }
+
+    /** Extra update between two passes, only for players that already have this ship. */
+    void sendNow(Offer offer) {
         GhostPayload payload = null;
-        int count = 0;
-        for (ServerPlayer player : level.players()) {
-            double distance = Math.sqrt(player.distanceToSqr(pos));
-            if (!LodPolicy.ghostRecipient(distance, loaded, materialize, ghost)) {
-                continue;
+        for (ServerPlayer player : offer.level.players()) {
+            if (sent.getOrDefault(player.getUUID(), Set.of()).contains(offer.routeId)) {
+                if (payload == null) {
+                    payload = offer.payload();
+                }
+                Network.send(player, payload);
             }
-            Set<RouteId> already = current.get(player.getUUID());
-            if (already != null && already.size() >= Config.MAX_GHOSTS_PER_PLAYER.get()) {
-                continue;
-            }
-            if (payload == null) {
-                payload = new GhostPayload(routeId.value(), vehicleId, pos.x, pos.y, pos.z, (float) rot.x,
-                        (float) rot.y, (float) rot.z, (float) rot.w, (float) box.minX(), (float) box.minY(),
-                        (float) box.minZ(), (float) box.maxX(), (float) box.maxY(), (float) box.maxZ(),
-                        (float) velocity.x, (float) velocity.y, (float) velocity.z, interval);
-            }
-            Network.send(player, payload);
-            current.computeIfAbsent(player.getUUID(), id -> new HashSet<>()).add(routeId);
-            count++;
         }
-        return count;
     }
 
     void endPass(MinecraftServer server) {
-        for (Map.Entry<UUID, Set<RouteId>> before : sent.entrySet()) {
-            Set<RouteId> now = current.getOrDefault(before.getKey(), Set.of());
-            ServerPlayer player = server.getPlayerList().getPlayer(before.getKey());
-            if (player == null) {
-                continue;
+        double materialize = Config.MATERIALIZE_DISTANCE.get();
+        double ghost = Config.GHOST_DISTANCE.get();
+        int limit = Config.MAX_GHOSTS_PER_PLAYER.get();
+        boolean shapes = Config.SHAPE_RESOLUTION.get() > 0;
+        Map<UUID, Set<RouteId>> current = new HashMap<>();
+        Map<Offer, GhostPayload> payloads = new HashMap<>();
+        offers.forEach(o -> o.state.ghostRecipients = 0);
+        for (ServerPlayer player : server.getPlayerList().getPlayers()) {
+            Set<RouteId> before = sent.getOrDefault(player.getUUID(), Set.of());
+            Set<RouteId> now = new HashSet<>();
+            if (!offers.isEmpty() && Network.canReceive(player, GhostPayload.TYPE)) {
+                List<Offer> inRange = new ArrayList<>();
+                for (Offer o : offers) {
+                    if (o.level == player.level() && LodPolicy.ghostRecipient(Math.sqrt(player.distanceToSqr(o.pos)),
+                            o.loaded, materialize, ghost)) {
+                        inRange.add(o);
+                    }
+                }
+                if (inRange.size() > limit) {
+                    inRange.sort(Comparator.comparingDouble(o -> player.distanceToSqr(o.pos)));
+                    inRange = inRange.subList(0, limit);
+                }
+                int newShapes = 0;
+                for (Offer o : inRange) {
+                    if (shapes && newShapes < SHAPES_PER_PASS && sendShape(server, player, o)) {
+                        newShapes++;
+                    }
+                    Network.send(player, payloads.computeIfAbsent(o, Offer::payload));
+                    o.state.ghostRecipients++;
+                    now.add(o.routeId);
+                }
             }
-            for (RouteId id : before.getValue()) {
+            for (RouteId id : before) {
                 if (!now.contains(id)) {
                     Network.send(player, new GhostRemovePayload(id.value()));
                 }
             }
+            if (!now.isEmpty()) {
+                current.put(player.getUUID(), now);
+            }
         }
         sent = current;
+        offers.clear();
+    }
+
+    /** @return true if a shape was sent */
+    private boolean sendShape(MinecraftServer server, ServerPlayer player, Offer o) {
+        UUID vehicle = o.vehicleId.orElse(null);
+        ShapeGrid shape = vehicle == null ? null : ShipShapes.get(server).shape(vehicle);
+        if (shape == null || !Network.canReceive(player, GhostShapePayload.TYPE)) {
+            return false;
+        }
+        Map<UUID, ShapeGrid> known = sentShapes.computeIfAbsent(player.getUUID(), id -> new HashMap<>());
+        if (known.get(vehicle) == shape) {
+            return false;
+        }
+        known.put(vehicle, shape);
+        Network.send(player, new GhostShapePayload(vehicle, shape));
+        return true;
     }
 
     void forget(UUID player) {
         sent.remove(player);
-        current.remove(player);
+        sentShapes.remove(player);
     }
 
     void removeAll(MinecraftServer server) {
@@ -99,6 +155,7 @@ final class GhostBroadcaster {
 
     void clear() {
         sent = new HashMap<>();
-        current = new HashMap<>();
+        sentShapes.clear();
+        offers.clear();
     }
 }

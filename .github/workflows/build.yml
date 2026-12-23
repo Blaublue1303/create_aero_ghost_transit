@@ -22,9 +22,18 @@ jobs:
         run: |
           for f in build/libs/*.jar; do echo "BEGIN-FILE $(basename $f)"; base64 -w0 "$f"; echo; echo "END-FILE"; done
 
-  # Must also compile against the newest Automated Logistics (Modrinth version id ESwTkggq = 0.7.0).
-  newest-automated-logistics:
+  # Must also compile against the newest and the oldest supported Automated Logistics.
+  automated-logistics-versions:
     runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: 0.7.0
+            id: ESwTkggq
+          - name: 0.5.0
+            id: DTSkhHT5
+    name: compile (Automated Logistics ${{ matrix.name }})
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-java@v4
@@ -32,8 +41,8 @@ jobs:
           java-version: '21'
           distribution: 'temurin'
       - uses: gradle/actions/setup-gradle@v4
-      - name: Compile against Automated Logistics 0.7.0
-        run: ./gradlew compileJava -Paal_version=ESwTkggq
+      - name: Compile
+        run: ./gradlew compileJava -Paal_version=${{ matrix.id }}
 
   # Starts a real dedicated server and checks that every hook into Automated Logistics lands (see SelfTest).
   selftest:
@@ -48,6 +57,16 @@ jobs:
             args: -Pselftest_aal=ESwTkggq -Pselftest_expect=active
           - name: aal-0.7.0-sable-2.0.7
             args: -Pselftest_aal=ESwTkggq -Pselftest_sable=vmXpTRHT -Pselftest_expect=active
+          - name: aal-0.6.1
+            args: -Pselftest_aal=OwMoQnML -Pselftest_expect=active
+          - name: aal-0.6.0
+            args: -Pselftest_aal=b9UZAqAR -Pselftest_expect=active
+          - name: aal-0.5.2
+            args: -Pselftest_aal=mu6DXA7H -Pselftest_expect=active
+          - name: aal-0.5.0-sable-2.0.0-aeronautics-1.3.0
+            args: -Pselftest_aal=DTSkhHT5 -Pselftest_sable=NGuyFOeE -Pselftest_aeronautics=w7zlLnea -Pselftest_expect=active
+          - name: aal-0.5.0-sable-1.2.1-aeronautics-1.2.1
+            args: -Pselftest_aal=DTSkhHT5 -Pselftest_sable=ADGYo8vU -Pselftest_aeronautics=YhZLrAFC -Pselftest_expect=active
           - name: without-aal
             args: -Pselftest_expect=off
     name: selftest (${{ matrix.name }})
@@ -66,7 +85,8 @@ jobs:
           printf 'online-mode=false\nlevel-type=minecraft\\:flat\n' > run-selftest/server.properties
           ./gradlew runSelfTest ${{ matrix.args }} || true
           cat run-selftest/aeroghosttransit-selftest.txt || true
-          grep -iE "aero ghost transit|aeroghosttransit|mixin.*aeroghost" run-selftest/logs/latest.log | head -40 || true
+          grep -iE "aero ghost transit|aeroghosttransit|mixin.*aeroghost" run-selftest/logs/latest.log | cut -c1-600 | head -80 || true
+          test -f run-selftest/aeroghosttransit-selftest.txt || tail -60 run-selftest/logs/latest.log || true
           grep -q '^PASS' run-selftest/aeroghosttransit-selftest.txt
       - if: always()
         uses: actions/upload-artifact@v4
