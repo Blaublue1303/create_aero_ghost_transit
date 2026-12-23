@@ -22,6 +22,7 @@ import dev.ryanhcode.sable.companion.math.BoundingBox3ic;
 import dev.ryanhcode.sable.companion.math.Pose3dc;
 import dev.ryanhcode.sable.sublevel.ServerSubLevel;
 import dev.ryanhcode.sable.sublevel.SubLevel;
+import dev.ryanhcode.sable.sublevel.storage.HoldingSubLevel;
 
 import io.github.blaublue1303.aeroghosttransit.Config;
 import io.github.blaublue1303.aeroghosttransit.logic.GhostBox;
@@ -69,13 +70,17 @@ public final class TransitController {
     /** Self test only: counts as one more player at this position. */
     static Vec3 testObserver;
     private static long serverTick;
+    /** A ship that Sable has never saved asks for a save; five minutes later the normal autosave has run anyway. */
+    private static final int SAVE_AGAIN_TICKS = 6000;
+    /** Levels to save at the end of this tick, see {@link #neverSaved}. */
+    private static final Set<ServerLevel> LEVELS_TO_SAVE = new HashSet<>();
 
     private TransitController() {
     }
 
     /** What the status command shows. */
     public enum Phase {
-        LOADED, CATCHING, UNLOADED, WAITING_FOR_CHUNK, WAITING_FOR_SPACE, BLOCKED, PAUSED, DOCK_STOP
+        LOADED, CATCHING, UNLOADED, WAITING_FOR_CHUNK, WAITING_FOR_SPACE, WAITING_FOR_SAVE, BLOCKED, PAUSED, DOCK_STOP
     }
 
     static final class RouteState {
@@ -92,6 +97,8 @@ public final class TransitController {
         /** When a blocked route is tried again, in {@link #serverTick}. */
         long retryAt = Long.MAX_VALUE;
         long unloadedAt = -LOOKAHEAD_PAUSE_TICKS;
+        /** No further world save is asked for this ship before this tick. */
+        long nextSaveAt = Long.MIN_VALUE;
         ServerLevel level;
         double nearestDistance = Double.POSITIVE_INFINITY;
         /** Closest distance to any player within the next {@code restoreLookaheadTicks}. */
@@ -180,8 +187,27 @@ public final class TransitController {
             return false;
         }
 
+        if (neverSaved(container, vehicleId.get())) {
+            st.phase = Phase.WAITING_FOR_SAVE;
+            if (serverTick >= st.nextSaveAt && !level.noSave()) {
+                st.nextSaveAt = serverTick + SAVE_AGAIN_TICKS;
+                LEVELS_TO_SAVE.add(level);
+            }
+            return false;
+        }
+
         MaterializationResults.clearLast();
-        String name = p.tryMaterialize(service, level);
+        String name;
+        try {
+            name = p.tryMaterialize(service, level);
+        } catch (RuntimeException e) {
+            // a problem with one ship must not stop the others
+            block(st, "ERROR");
+            p.clearAwaitingMaterialization();
+            LOGGER.error("Aero Ghost Transit: Automated Logistics failed to bring back route {} (ship {}). "
+                    + "The route keeps running unloaded.", route.id().value(), vehicleId.get(), e);
+            return false;
+        }
         MaterializationResultType type = MaterializationResults.takeLast();
         if ("MATERIALIZED".equals(name)) {
             st.pendingRelease = true;
@@ -206,10 +232,7 @@ public final class TransitController {
                     + "Nothing is forced, the route keeps running unloaded.", route.id().value(), vehicleId.get(), type);
         }
         if ("FAILED".equals(name) && st.blockedReason == null && ++st.failedInARow >= MAX_FAILED_ATTEMPTS) {
-            st.blockedReason = type != null ? type.name() : "FAILED " + MAX_FAILED_ATTEMPTS + "x";
-            int retry = Config.RETRY_BLOCKED_SECONDS.get();
-            st.retryAt = retry == 0 ? Long.MAX_VALUE : serverTick + retry * 20L;
-            st.phase = Phase.BLOCKED;
+            block(st, type != null ? type.name() : "FAILED " + MAX_FAILED_ATTEMPTS + "x");
             LOGGER.warn("Aero Ghost Transit: route {} (ship {}) could not be brought back {} times in a row ({}). "
                     + "Nothing is forced, the route keeps running unloaded.", route.id().value(), vehicleId.get(),
                     MAX_FAILED_ATTEMPTS, st.blockedReason);
@@ -221,6 +244,36 @@ public final class TransitController {
             p.clearAwaitingMaterialization();
         }
         return false;
+    }
+
+    private static void block(RouteState st, String reason) {
+        st.blockedReason = reason;
+        int retry = Config.RETRY_BLOCKED_SECONDS.get();
+        st.retryAt = retry == 0 ? Long.MAX_VALUE : serverTick + retry * 20L;
+        st.phase = Phase.BLOCKED;
+    }
+
+    /**
+     * A ship that was unloaded before the first world save since it was built exists only in Sable's memory, without
+     * a storage pointer. AAL needs that pointer and throws a NullPointerException without it.
+     */
+    private static boolean neverSaved(ServerSubLevelContainer container, UUID vehicleId) {
+        HoldingSubLevel holding = container.getHoldingChunkMap().getHoldingSubLevel(vehicleId);
+        return holding != null && holding.pointer() == null;
+    }
+
+    /** The same save as Minecraft's autosave, so ship and world stay consistent on disk. */
+    private static void saveLevels() {
+        if (LEVELS_TO_SAVE.isEmpty()) {
+            return;
+        }
+        List<ServerLevel> levels = List.copyOf(LEVELS_TO_SAVE);
+        LEVELS_TO_SAVE.clear();
+        for (ServerLevel level : levels) {
+            LOGGER.info("Aero Ghost Transit: saving {} once, because a ship on a route was never saved before",
+                    level.dimension().location());
+            level.save(null, false, false);
+        }
     }
 
     private static boolean otherSubLevelInTheWay(ServerLevel level, ServerSubLevelContainer container, UUID vehicleId,
@@ -262,6 +315,7 @@ public final class TransitController {
         boolean intervalTick = serverTick % interval == 0;
         Map<RouteId, Object> playbacks = Playback.all();
         SCANNER.tick();
+        saveLevels();
         Set<RouteId> seen = new HashSet<>();
         if (intervalTick) {
             GHOSTS.beginPass();
@@ -379,7 +433,8 @@ public final class TransitController {
         if (p.isWaiting() && p.requiresStationContext()) {
             return Phase.DOCK_STOP;
         }
-        if (st.phase == Phase.WAITING_FOR_CHUNK || st.phase == Phase.WAITING_FOR_SPACE) {
+        if (st.phase == Phase.WAITING_FOR_CHUNK || st.phase == Phase.WAITING_FOR_SPACE
+                || st.phase == Phase.WAITING_FOR_SAVE) {
             return st.wantMaterialize ? st.phase : Phase.UNLOADED;
         }
         return Phase.UNLOADED;
@@ -517,12 +572,14 @@ public final class TransitController {
             GHOSTS.removeAll(server);
         }
         STATES.clear();
+        LEVELS_TO_SAVE.clear();
         MaterializationResults.clear();
         LOGGER.debug("Aero Ghost Transit: state cleared ({})", reason);
     }
 
     public static void serverStopped() {
         STATES.clear();
+        LEVELS_TO_SAVE.clear();
         SCANNER.clear();
         GHOSTS.clear();
         DriveSignal.clear();

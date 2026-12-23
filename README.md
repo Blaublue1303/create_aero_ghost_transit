@@ -5,7 +5,7 @@ Level of detail for automated airships of **Create Aeronautics: Automated Logist
 | Nearest player | What happens |
 |---|---|
 | closer than `materializeDistance` (128) | The real ship is there, with physics and all blocks. AAL brings it back also **in the middle of its route** and at timed / Redstone Link stops. |
-| up to `ghostDistance` (512) | The server only advances the position (AAL's unloaded transit). Players see a plain black box where the ship is. |
+| up to `ghostDistance` (512) | The server only advances the position (AAL's unloaded transit). Players see the shape of the ship (dark, coloured or a plain box). |
 | further away | Only the position advances. Nothing is sent or drawn. |
 
 Made with AI assistance (Claude by Anthropic).
@@ -19,30 +19,36 @@ Made with AI assistance (Claude by Anthropic).
 - Only `TransportMode.AIRSHIP`. `TRAIN` (Simurail) is unchanged.
 - Never two ships: nothing is done while the ship's sub-level is live, `STORED_BODY_AMBIGUOUS` / `CORRUPT` are logged
   once and not forced, and if another sub-level is where the ship would appear the restore waits.
-- The black box is a custom packet (no entity), sent at most every `updateIntervalTicks`, interpolated on the client,
+- The distant ship is a custom packet (no entity), sent at most every `updateIntervalTicks`, interpolated on the client,
   hidden as soon as the client has the real sub-level, removed after 40 ticks without an update.
+- Ship shapes are scanned while a ship is loaded (a few chunk sections per tick), reduced to at most 40 cells along the
+  longest side, sent once per player and saved in the world.
 - Unloading is Sable's normal chunk unloading: a ship stays loaded as long as players keep its chunks loaded
   (view distance), even beyond 128 blocks.
 
-## Config (`serverconfig/aeroghosttransit-server.toml`)
+## Config
 
-`enabled`, `materializeDistance` (128), `unloadHysteresis` (32), `ghostEnabled`, `ghostDistance` (512),
-`updateIntervalTicks` (10), `driveActiveFrequency` (two item ids; while AAL flies a loaded ship a Redstone Link
-signal is sent on this frequency, e.g. to switch the ship's own drive off. Empty = off).
+In the game: Mods > Create: Aero Ghost Transit > Config (English and German).
 
-## Command
+- **Server** (`aeroghosttransit-server.toml`): `enabled`, `materializeDistance` (128), `unloadHysteresis` (32),
+  `restoreLookaheadTicks` (20), `retryBlockedSeconds` (300), `excludedRoutes`, `ghostEnabled`, `ghostDistance` (512),
+  `updateIntervalTicks` (10), `maxGhostsPerPlayer` (64), `shapeResolution` (40, 0 = only boxes), `driveActiveFrequency`
+  (two item ids; while AAL flies a loaded ship a Redstone Link signal is sent on this frequency, e.g. to switch the
+  ship's own drive off. Empty = off).
+- **Client** (`aeroghosttransit-client.toml`): `ghostRendering`, `ghostLook` (`SILHOUETTE`, `COLORED`, `BOX`),
+  `ghostColor`, `faceShading`, `maxVisibleGhosts`.
 
-`/aeroghost status` (operators): state, position and nearest player per ship.
+## Commands (operators)
+
+- `/aeroghost status`: state, position and nearest player per ship.
+- `/aeroghost retry`: tries ships again that could not be brought back.
 
 ## Compatibility
 
-Needs Create 6.0.10+, AAL 0.6.2+ (checked: 0.6.2 and 0.7.0), Sable 2.x (2.0.5 to 2.0.7 checked). Without AAL, or if a name in AAL changed,
-the mod switches itself off with a log message. Install on server and clients; clients without it just see no box.
+Needs Create 6.0.10+, AAL 0.5.1+ (checked: every version from 0.5.1 to 0.7.0), Sable 2.x (2.0.0, 2.0.6 and 2.0.7
+checked in CI). Without AAL, or if a name in AAL changed, the mod switches itself off with a log message. Install on
+server and clients; clients without it just do not see the distant ships. 0.2.0 and 0.3.0 can be mixed.
 
 ## License
 
 MIT
-
-## Config (0.2.0)
-- Server (`serverconfig/aeroghosttransit-server.toml`): `materializeDistance`, `ghostDistance`, `maxGhostsPerPlayer`, `updateIntervalTicks`, `driveActiveFrequency`.
-- Client (`config/aeroghosttransit-client.toml`): `ghostRendering`, `ghostColor`, `faceShading`, `maxVisibleGhosts`.
