@@ -12,7 +12,7 @@ credits="Made with AI assistance (Claude by Anthropic). Builds on Create Aeronau
 description='''
 Level of detail for automated airships of Create Aeronautics: Automated Logistics.
 
-While a ship flies its route unloaded, it is brought back as soon as a player gets close, also in the middle of the route. Players further away see a simple black box where the ship is. Far away nothing is sent or drawn.
+While a ship flies its route unloaded, it is brought back as soon as a player gets close, also in the middle of the route. Players further away see a simple dark shape where the ship is. Far away nothing is sent or drawn.
 
 Made with AI assistance.
 '''

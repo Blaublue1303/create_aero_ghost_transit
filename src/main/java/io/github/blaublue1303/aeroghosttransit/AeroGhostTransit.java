@@ -39,7 +39,7 @@ public final class AeroGhostTransit {
             SelfTest.register();
         }
         if (FMLEnvironment.dist.isClient()) {
-            io.github.blaublue1303.aeroghosttransit.client.AeroGhostClient.init();
+            io.github.blaublue1303.aeroghosttransit.client.AeroGhostClient.init(container);
         }
     }
 }

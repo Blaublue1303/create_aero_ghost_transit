@@ -13,8 +13,11 @@ import org.slf4j.Logger;
 import com.mojang.blaze3d.platform.NativeImage;
 import com.mojang.logging.LogUtils;
 
+import io.github.blaublue1303.aeroghosttransit.ClientConfig;
+import io.github.blaublue1303.aeroghosttransit.logic.ShapeGrid;
 import io.github.blaublue1303.aeroghosttransit.net.GhostPayload;
 import io.github.blaublue1303.aeroghosttransit.net.GhostRemovePayload;
+import io.github.blaublue1303.aeroghosttransit.net.GhostShapePayload;
 import io.github.blaublue1303.aeroghosttransit.net.Network;
 
 import net.minecraft.client.Minecraft;
@@ -31,6 +34,7 @@ import net.minecraft.world.level.LevelSettings;
 import net.minecraft.world.level.WorldDataConfiguration;
 import net.minecraft.world.level.levelgen.WorldOptions;
 import net.minecraft.world.level.levelgen.presets.WorldPresets;
+import net.minecraft.world.level.material.MapColor;
 import net.minecraft.world.phys.Vec3;
 import net.neoforged.neoforge.client.event.ClientTickEvent;
 import net.neoforged.neoforge.common.NeoForge;
@@ -47,7 +51,9 @@ public final class ClientSelfTest {
     private static final List<String> RESULTS = new ArrayList<>();
     private static final UUID PLAYBACK = UUID.nameUUIDFromBytes("aeroghost-clienttest".getBytes(StandardCharsets.UTF_8));
 
-    private enum Phase { WAIT_TITLE, LOADING, SEND, WAIT_BOX, SHOT, REMOVE, WAIT_GONE, FPS_EMPTY, BENCH, DONE }
+    private static final UUID SHIP = UUID.nameUUIDFromBytes("aeroghost-ship".getBytes(StandardCharsets.UTF_8));
+
+    private enum Phase { WAIT_TITLE, LOADING, SEND, WAIT_BOX, SHOT, SHAPE, WAIT_SHAPE, SHAPE_SHOT, COLOR_SHOT, REMOVE, WAIT_GONE, FPS_EMPTY, BENCH, DONE }
 
     private static Phase phase = Phase.WAIT_TITLE;
     private static int ticks;
@@ -108,16 +114,7 @@ public final class ClientSelfTest {
                 if (ticks < 20) {
                     return;
                 }
-                Vec3 eye = mc.player.getEyePosition();
-                UUID playerId = mc.player.getUUID();
-                // send from the server thread, through the registered channel, like the real broadcaster
-                mc.getSingleplayerServer().execute(() -> {
-                    ServerPlayer player = mc.getSingleplayerServer().getPlayerList().getPlayer(playerId);
-                    if (player != null) {
-                        Network.send(player, new GhostPayload(PLAYBACK, Optional.of(UUID.randomUUID()), eye.x,
-                                eye.y, eye.z + 30, 0, 0, 0, 1, -2.5F, -2.5F, -10, 2.5F, 2.5F, 10, 0, 0, 0, 10));
-                    }
-                });
+                sendGhost(mc);
                 next(Phase.WAIT_BOX);
             }
             case WAIT_BOX -> {
@@ -136,6 +133,59 @@ public final class ClientSelfTest {
                 Screenshot.grab(mc.gameDirectory, "aeroghost-box.png", mc.getMainRenderTarget(), message -> {
                 });
                 pass("screenshot screenshots/aeroghost-box.png");
+                next(Phase.SHAPE);
+            }
+            case SHAPE -> {
+                // the same ship now with a shape: a hull with a big hole right where the player looks
+                UUID playerId = mc.player.getUUID();
+                ShapeGrid shape = testShape();
+                mc.getSingleplayerServer().execute(() -> {
+                    ServerPlayer player = mc.getSingleplayerServer().getPlayerList().getPlayer(playerId);
+                    if (player != null) {
+                        Network.send(player, new GhostShapePayload(SHIP, shape));
+                    }
+                });
+                sendGhost(mc);
+                next(Phase.WAIT_SHAPE);
+            }
+            case WAIT_SHAPE -> {
+                if (!GhostShapes.has(SHIP) || ticks < 5) {
+                    return;
+                }
+                pass("ship shape arrived on the client");
+                next(Phase.SHAPE_SHOT);
+            }
+            case SHAPE_SHOT -> {
+                if (ticks == 1) {
+                    sendGhost(mc);
+                }
+                if (ticks < 5) {
+                    return;
+                }
+                int center = centerPixel(mc);
+                int wall = shapeWallPixel(mc);
+                check(!isBlack(center), "hole of the ship shape is open (" + Integer.toHexString(center) + ")");
+                check(isBlack(wall), "hull of the ship shape is dark (" + Integer.toHexString(wall) + ")");
+                Screenshot.grab(mc.gameDirectory, "aeroghost-silhouette.png", mc.getMainRenderTarget(), message -> {
+                });
+                ClientConfig.GHOST_LOOK.set(ClientConfig.GhostLook.COLORED);
+                next(Phase.COLOR_SHOT);
+            }
+            case COLOR_SHOT -> {
+                if (ticks == 1) {
+                    sendGhost(mc);
+                }
+                if (ticks < 5) {
+                    return;
+                }
+                int wall = shapeWallPixel(mc);
+                int r = wall & 255;
+                int g = wall >> 8 & 255;
+                int b = wall >> 16 & 255;
+                check(r > 60 && r > 2 * g && r > 2 * b, "coloured ship shape is red (" + Integer.toHexString(wall) + ")");
+                Screenshot.grab(mc.gameDirectory, "aeroghost-colored.png", mc.getMainRenderTarget(), message -> {
+                });
+                ClientConfig.GHOST_LOOK.set(ClientConfig.GhostLook.SILHOUETTE);
                 next(Phase.REMOVE);
             }
             case REMOVE -> {
@@ -205,9 +255,48 @@ public final class ClientSelfTest {
         return fps.stream().mapToInt(Integer::intValue).average().orElse(0);
     }
 
+    /** Sends the test ship from the server thread, through the registered channel, like the real broadcaster. */
+    private static void sendGhost(Minecraft mc) {
+        Vec3 eye = mc.player.getEyePosition();
+        UUID playerId = mc.player.getUUID();
+        mc.getSingleplayerServer().execute(() -> {
+            ServerPlayer player = mc.getSingleplayerServer().getPlayerList().getPlayer(playerId);
+            if (player != null) {
+                Network.send(player, new GhostPayload(PLAYBACK, Optional.of(SHIP), eye.x, eye.y, eye.z + 30, 0, 0, 0,
+                        1, -2.5F, -2.5F, -10, 2.5F, 2.5F, 10, 0, 0, 0, 10));
+            }
+        });
+    }
+
+    /** 12 x 12 blocks, 4 deep, 2 thick walls, hole of 8 x 8 blocks in the middle; red. */
+    private static ShapeGrid testShape() {
+        ShapeGrid.Builder builder = new ShapeGrid.Builder(12, 12, 4, 2);
+        for (int x = 0; x < 12; x++) {
+            for (int y = 0; y < 12; y++) {
+                for (int z = 0; z < 4; z++) {
+                    if (x < 2 || x > 9 || y < 2 || y > 9) {
+                        builder.add(x, y, z, (byte) MapColor.COLOR_RED.id);
+                    }
+                }
+            }
+        }
+        return builder.build(-6, -6, -2);
+    }
+
     private static int centerPixel(Minecraft mc) {
+        return pixel(mc, 0.0D);
+    }
+
+    /** Middle of the upper wall of {@link #testShape}: 5 blocks up, front face 28 blocks away. */
+    private static int shapeWallPixel(Minecraft mc) {
+        double halfHeight = Math.tan(Math.toRadians(mc.options.fov().get() / 2.0D));
+        return pixel(mc, 5.0D / 28.0D / halfHeight);
+    }
+
+    /** @param up 0 = middle of the screen, 1 = upper edge */
+    private static int pixel(Minecraft mc, double up) {
         try (NativeImage image = Screenshot.takeScreenshot(mc.getMainRenderTarget())) {
-            return image.getPixelRGBA(image.getWidth() / 2, image.getHeight() / 2);
+            return image.getPixelRGBA(image.getWidth() / 2, (int) (image.getHeight() / 2 * (1.0D - up)));
         }
     }
 

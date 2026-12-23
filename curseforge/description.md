@@ -7,24 +7,27 @@ A server-side helper for **Create Aeronautics: Automated Logistics**. Long autom
 ## What it does
 
 - **Under 128 blocks** (configurable): the real ship is brought back in the middle of its route, using Automated Logistics' own restore, and flies on normally. When nobody is near any more it is put away again.
-- **128 to 512 blocks:** only the server moves the ship's position. Players see a **simple black box** of the ship's size, moving smoothly. Nothing heavy is loaded or rendered.
+- **128 to 512 blocks:** only the server moves the ship's position. Players see the **shape of the ship** as a dark silhouette, moving smoothly. In the client config you can switch to **block colours** or a **plain box**. Nothing heavy is loaded: the shape is sent once and drawn as one simple mesh.
 - **Over 512 blocks:** nothing is sent and nothing is drawn.
-- The box is drawn **ahead along the ship's speed**, so fast ships (120 m/s tested) are not drawn behind, and an extra update is sent when the ship turns or stops.
+- The distant ship is drawn **ahead along the ship's speed**, so fast ships (120 m/s tested) are not drawn behind, and an extra update is sent when the ship turns or stops.
 - Optional: a Create Redstone Link frequency signal while Automated Logistics flies a loaded ship.
-- `/aeroghost status` (operators) shows every route, its state and the nearest player.
+- `/aeroghost status` (operators) shows every route, its state and the nearest player. `/aeroghost retry` tries blocked ships again.
+- Settings can be changed in the game (Mods > Config), in English and German.
 
 ## Needs
 
-- Minecraft 1.21.1, NeoForge, **Create Aeronautics: Automated Logistics** 0.6.2 or newer (0.7.0 tested), Create, Sable.
-- Install on the **server**. Install on clients too to see the black box (clients without the mod can join and simply see no box).
+- Minecraft 1.21.1, NeoForge, **Create Aeronautics: Automated Logistics** 0.5.1 or newer (0.5.1 to 0.7.0 tested), Create, Sable.
+- Install on the **server**. Install on clients too to see the distant ships (clients without the mod can join and simply do not see them).
 - Without Automated Logistics (or with an unknown version) the mod switches itself off with a clear message in the log.
 
-## Config (server)
+## Config
 
-`enabled`, `materializeDistance` (128), `unloadHysteresis` (32), `ghostEnabled`, `ghostDistance` (512), `updateIntervalTicks` (10), `driveActiveFrequency` (off by default).
+**Server:** `enabled`, `materializeDistance` (128), `unloadHysteresis` (32), `restoreLookaheadTicks` (20), `retryBlockedSeconds` (300), `excludedRoutes`, `ghostEnabled`, `ghostDistance` (512), `updateIntervalTicks` (10), `maxGhostsPerPlayer` (64), `shapeResolution` (40), `driveActiveFrequency` (off by default).
+
+**Client:** `ghostRendering`, `ghostLook` (SILHOUETTE, COLORED, BOX), `ghostColor`, `faceShading`, `maxVisibleGhosts`.
 
 ## Tested and not tested
 
-Tested automatically: server start with Automated Logistics 0.6.2 and 0.7.0 and without it, the black box on a real client, and frame rate and server time with a real ship against the box (large ships: the box is cheaper). **Not yet tested on a real built route:** restoring mid-route, releasing the chunk hold, restart during a trip, coupled cars, onboard redstone. Please report problems on the issue tracker.
+Tested automatically with Automated Logistics 0.5.1 to 0.7.0: a real small ship flies a route on a dedicated server, is unloaded, comes back in the middle of the route, flies on, gives its chunk hold back and is unloaded again. Also tested: the distant shapes on a real client, frame rate and server time (large ships: the distant view is cheaper). **Not yet tested:** restart during a trip, coupled cars, onboard redstone. Please report problems on the issue tracker.
 
 License: MIT. Source: https://github.com/Blaublue1303/create_aero_ghost_transit

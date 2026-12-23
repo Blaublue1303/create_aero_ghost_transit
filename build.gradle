@@ -94,7 +94,7 @@ dependencies {
 
     if (project.hasProperty('selftest_aal')) {
         runtimeOnly("maven.modrinth:create-aeronautics-automated-logistics:${project.property('selftest_aal')}") { transitive = false }
-        runtimeOnly("maven.modrinth:create-aeronautics:${aeronautics_version}") { transitive = false }
+        runtimeOnly("maven.modrinth:create-aeronautics:${project.findProperty('selftest_aeronautics') ?: aeronautics_version}") { transitive = false }
         runtimeOnly("maven.modrinth:sable:${project.findProperty('selftest_sable') ?: sable_runtime_version}") { transitive = false }
     }
 

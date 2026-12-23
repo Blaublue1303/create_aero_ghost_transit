@@ -59,8 +59,7 @@ public final class AalSelfTest {
         // 3. hooks and reflection
         out.append("result hook ").append(AalMixinPlugin.resultHooked() ? "ok" : "MISSING")
                 .append(" [").append(AalMixinPlugin.resultDiagnostic()).append("]; ");
-        if (!AalMixinPlugin.unloadedTickHooked()
-                || TransitController.tryMaterializeMethod() == null || !TransitController.serviceAccessorApplied()) {
+        if (!AalMixinPlugin.unloadedTickHooked()) {
             return "FAIL hooks: tick=" + AalMixinPlugin.unloadedTickHooked() + " result=" + AalMixinPlugin.resultHooked();
         }
         out.append("mixin hooks ok (AAL ").append(AalCompat.aalVersion()).append(")");

@@ -5,9 +5,8 @@
   "plugin": "io.github.blaublue1303.aeroghosttransit.aal.AalMixinPlugin",
   "compatibilityLevel": "JAVA_21",
   "mixins": [
-    "ActivePlaybackAccessor",
-    "PlaybackServiceAccessor",
-    "PlaybackServiceMixin"
+    "PlaybackServiceMixin",
+    "SelfTestScheduleMixin"
   ],
   "injectors": {
     "defaultRequire": 0

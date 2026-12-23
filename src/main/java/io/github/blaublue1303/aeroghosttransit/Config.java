@@ -22,12 +22,28 @@ public final class Config {
                     "the player has to come this many blocks closer than materializeDistance before it is brought back.")
             .defineInRange("unloadHysteresis", 32, 0, 512);
 
+    public static final ModConfigSpec.IntValue RESTORE_LOOKAHEAD_TICKS = BUILDER
+            .comment("Fast ships are brought back earlier: a ship that will be closer than materializeDistance within",
+                    "this many ticks (20 = 1 second) already counts as near. 0 = only the current distance counts.")
+            .defineInRange("restoreLookaheadTicks", 20, 0, 200);
+
+    public static final ModConfigSpec.IntValue RETRY_BLOCKED_SECONDS = BUILDER
+            .comment("A ship that could not be brought back several times in a row is left alone and tried again after",
+                    "this many seconds. 0 = never. Ships with ambiguous or corrupt saved data are never tried again",
+                    "automatically, see /aeroghost retry.")
+            .defineInRange("retryBlockedSeconds", 300, 0, 86400);
+
+    public static final ModConfigSpec.ConfigValue<List<? extends String>> EXCLUDED_ROUTES = BUILDER
+            .comment("Route names this mod leaves alone completely, e.g. [\"Cargo *\"]. * matches any text, upper and",
+                    "lower case are the same.")
+            .defineListAllowEmpty("excludedRoutes", List.of(), () -> "", o -> o instanceof String s && !s.isBlank());
+
     public static final ModConfigSpec.BooleanValue GHOST_ENABLED = BUILDER
-            .comment("Players further away see a simple black box where the ship is.")
+            .comment("Players further away see a simple dark shape (or box) where the ship is.")
             .define("ghostEnabled", true);
 
     public static final ModConfigSpec.IntValue GHOST_DISTANCE = BUILDER
-            .comment("Up to this distance (blocks) the black box is sent. Further away nothing is sent or drawn.")
+            .comment("Up to this distance (blocks) the distant ship is sent. Further away nothing is sent or drawn.")
             .defineInRange("ghostDistance", 512, 16, 4096);
 
     public static final ModConfigSpec.IntValue UPDATE_INTERVAL_TICKS = BUILDER
@@ -37,6 +53,11 @@ public final class Config {
     public static final ModConfigSpec.IntValue MAX_GHOSTS_PER_PLAYER = BUILDER
             .comment("A player gets at most this many boxes at the same time (bandwidth limit for huge networks).")
             .defineInRange("maxGhostsPerPlayer", 64, 1, 1024);
+
+    public static final ModConfigSpec.IntValue SHAPE_RESOLUTION = BUILDER
+            .comment("Detail of the distant ship shape: number of cells along the longest side of the ship. Sent once per",
+                    "player and ship (usually 1 to 5 KB). 0 = no shapes, only plain boxes.")
+            .defineInRange("shapeResolution", 40, 0, 64);
 
     public static final ModConfigSpec.ConfigValue<List<? extends String>> DRIVE_ACTIVE_FREQUENCY = BUILDER
             .comment("Two item ids, e.g. [\"minecraft:redstone\", \"minecraft:lever\"]. While Automated Logistics flies a",
