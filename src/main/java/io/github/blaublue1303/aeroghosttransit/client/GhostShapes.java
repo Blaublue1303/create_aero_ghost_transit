@@ -17,6 +17,7 @@ import com.mojang.blaze3d.vertex.VertexFormat;
 
 import io.github.blaublue1303.aeroghosttransit.logic.GhostStyle;
 import io.github.blaublue1303.aeroghosttransit.logic.ShapeGrid;
+import io.github.blaublue1303.aeroghosttransit.logic.ShipPart;
 
 import net.minecraft.world.level.material.MapColor;
 
@@ -29,6 +30,7 @@ final class GhostShapes {
     private static final int MAX_SHAPES = 1024;
     private static final int GLASS_COLOR = 0xBFD3DE;
     private static final Map<UUID, Entry> SHAPES = new HashMap<>();
+    private static final Map<UUID, List<ShipPart>> PARTS = new HashMap<>();
 
     private GhostShapes() {
     }
@@ -64,6 +66,19 @@ final class GhostShapes {
         }
     }
 
+    static void putParts(UUID vehicleId, List<ShipPart> parts) {
+        if (parts.isEmpty()) {
+            PARTS.remove(vehicleId);
+        } else if (PARTS.size() < MAX_SHAPES || PARTS.containsKey(vehicleId)) {
+            PARTS.put(vehicleId, parts);
+        }
+    }
+
+    /** Bodies attached to this ship, drawn with it. */
+    static List<ShipPart> parts(UUID vehicleId) {
+        return PARTS.getOrDefault(vehicleId, List.of());
+    }
+
     static boolean has(UUID vehicleId) {
         return SHAPES.containsKey(vehicleId);
     }
@@ -71,6 +86,7 @@ final class GhostShapes {
     static void clear() {
         SHAPES.values().forEach(Entry::close);
         SHAPES.clear();
+        PARTS.clear();
     }
 
     /**

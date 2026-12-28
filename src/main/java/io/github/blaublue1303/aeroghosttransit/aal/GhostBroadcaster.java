@@ -16,6 +16,8 @@ import io.github.blaublue1303.aeroghosttransit.Config;
 import io.github.blaublue1303.aeroghosttransit.logic.GhostBox;
 import io.github.blaublue1303.aeroghosttransit.logic.LodPolicy;
 import io.github.blaublue1303.aeroghosttransit.logic.ShapeGrid;
+import io.github.blaublue1303.aeroghosttransit.logic.ShipPart;
+import io.github.blaublue1303.aeroghosttransit.net.GhostPartsPayload;
 import io.github.blaublue1303.aeroghosttransit.net.GhostPayload;
 import io.github.blaublue1303.aeroghosttransit.net.GhostRemovePayload;
 import io.github.blaublue1303.aeroghosttransit.net.GhostShapePayload;
@@ -50,6 +52,7 @@ final class GhostBroadcaster {
 
     private Map<UUID, Set<RouteId>> sent = new HashMap<>();
     private final Map<UUID, Map<UUID, ShapeGrid>> sentShapes = new HashMap<>();
+    private final Map<UUID, Map<UUID, List<ShipPart>>> sentParts = new HashMap<>();
     private final List<Offer> offers = new ArrayList<>();
 
     void beginPass() {
@@ -99,8 +102,8 @@ final class GhostBroadcaster {
                 }
                 int newShapes = 0;
                 for (Offer o : inRange) {
-                    if (shapes && newShapes < SHAPES_PER_PASS && sendShape(server, player, o)) {
-                        newShapes++;
+                    if (shapes && o.vehicleId.isPresent()) {
+                        newShapes += sendShapes(server, player, o.vehicleId.get(), SHAPES_PER_PASS - newShapes);
                     }
                     Network.send(player, payloads.computeIfAbsent(o, Offer::payload));
                     o.state.ghostRecipients++;
@@ -120,10 +123,29 @@ final class GhostBroadcaster {
         offers.clear();
     }
 
+    /** Sends the shape of a ship and of everything attached to it. @return how many shapes were sent */
+    private int sendShapes(MinecraftServer server, ServerPlayer player, UUID vehicle, int budget) {
+        int count = budget > 0 && sendShape(server, player, vehicle) ? 1 : 0;
+        List<ShipPart> parts = ShipShapes.get(server).parts(vehicle);
+        if (!Network.canReceive(player, GhostPartsPayload.TYPE)) {
+            return count;
+        }
+        Map<UUID, List<ShipPart>> known = sentParts.computeIfAbsent(player.getUUID(), id -> new HashMap<>());
+        if (known.getOrDefault(vehicle, List.of()) != parts) {
+            known.put(vehicle, parts);
+            Network.send(player, new GhostPartsPayload(vehicle, parts));
+        }
+        for (ShipPart part : parts) {
+            if (count < budget && sendShape(server, player, part.id())) {
+                count++;
+            }
+        }
+        return count;
+    }
+
     /** @return true if a shape was sent */
-    private boolean sendShape(MinecraftServer server, ServerPlayer player, Offer o) {
-        UUID vehicle = o.vehicleId.orElse(null);
-        ShapeGrid shape = vehicle == null ? null : ShipShapes.get(server).shape(vehicle);
+    private boolean sendShape(MinecraftServer server, ServerPlayer player, UUID vehicle) {
+        ShapeGrid shape = ShipShapes.get(server).shape(vehicle);
         if (shape == null || !Network.canReceive(player, GhostShapePayload.TYPE)) {
             return false;
         }
@@ -139,6 +161,7 @@ final class GhostBroadcaster {
     void forget(UUID player) {
         sent.remove(player);
         sentShapes.remove(player);
+        sentParts.remove(player);
     }
 
     void removeAll(MinecraftServer server) {
@@ -156,6 +179,7 @@ final class GhostBroadcaster {
     void clear() {
         sent = new HashMap<>();
         sentShapes.clear();
+        sentParts.clear();
         offers.clear();
     }
 }

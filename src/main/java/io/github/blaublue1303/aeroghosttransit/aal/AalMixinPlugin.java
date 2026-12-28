@@ -21,11 +21,13 @@ import net.neoforged.fml.loading.LoadingModList;
  */
 public final class AalMixinPlugin implements IMixinConfigPlugin {
     public static final String AAL_MOD_ID = "create_aeronautics_automated_logistics";
+    private static final String CONTROLLER = "net.sprocketgames.create_aeronautics_automated_logistics.vehicle.SableSubLevelVehicleController";
     private static final String SERVICE = "net.sprocketgames.create_aeronautics_automated_logistics.service.VehicleRoutePlaybackService";
 
     private static volatile boolean aalPresent;
     private static volatile boolean unloadedTickHooked;
     private static volatile boolean resultHooked;
+    private static volatile boolean relocateHooked;
     private static volatile String resultDiagnostic = "";
 
     @Override
@@ -47,6 +49,11 @@ public final class AalMixinPlugin implements IMixinConfigPlugin {
 
     public static boolean resultHooked() {
         return resultHooked;
+    }
+
+    /** Attached bodies are moved along; only known once AAL's ship controller class was loaded. */
+    public static boolean relocateHooked() {
+        return relocateHooked;
     }
 
     /** Which calls of ours were found in tryMaterializeUnloadedShip (for the self test log). */
@@ -82,6 +89,11 @@ public final class AalMixinPlugin implements IMixinConfigPlugin {
 
     @Override
     public void postApply(String targetClassName, ClassNode targetClass, String mixinClassName, IMixinInfo mixinInfo) {
+        if (CONTROLLER.equals(targetClassName) && mixinClassName.endsWith("VehicleRelocateMixin")) {
+            relocateHooked = calls(targetClass, "relocate", "beforeRelocate")
+                    && calls(targetClass, "relocate", "afterRelocate");
+            return;
+        }
         if (!SERVICE.equals(targetClassName) || !mixinClassName.endsWith("PlaybackServiceMixin")) {
             return;
         }

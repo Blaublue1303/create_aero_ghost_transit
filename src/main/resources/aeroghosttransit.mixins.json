@@ -6,7 +6,8 @@
   "compatibilityLevel": "JAVA_21",
   "mixins": [
     "PlaybackServiceMixin",
-    "SelfTestScheduleMixin"
+    "SelfTestScheduleMixin",
+    "VehicleRelocateMixin"
   ],
   "injectors": {
     "defaultRequire": 0

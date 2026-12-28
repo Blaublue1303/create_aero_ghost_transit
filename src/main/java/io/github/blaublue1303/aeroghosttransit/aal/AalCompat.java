@@ -117,6 +117,12 @@ public final class AalCompat {
         if (!AalMixinPlugin.unloadedTickHooked()) {
             missing.add("mixin hook in tickUnloadedTransit");
         }
+        Class.forName(pkg + "vehicle.SableSubLevelVehicleController");
+        if (!AalMixinPlugin.relocateHooked()) {
+            // not fatal: single-body ships work as before
+            LOGGER.warn("Aero Ghost Transit: relocate hook not found, coupled cars may stay behind when a ship is "
+                    + "brought back");
+        }
         if (!AalMixinPlugin.resultHooked()) {
             // not fatal: without it AMBIGUOUS/CORRUPT cannot be told apart, so repeated failures block instead
             LOGGER.warn("Aero Ghost Transit: result hook in tryMaterializeUnloadedShip not found ({}); after {} failed "

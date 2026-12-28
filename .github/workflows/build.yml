@@ -68,6 +68,17 @@ jobs:
           # 0.5.0 itself does not start on a dedicated server (loads a client class)
           - name: aal-0.5.1
             args: -Pselftest_aal=2EE3fjFn -Pselftest_expect=active
+          # 120 m/s, and a server restart while the ship is on its way
+          - name: fast-aal-0.6.2
+            args: -Pselftest_aal=EgPi4wq9 -Pselftest_expect=active -Pselftest_mode=fast
+          - name: fast-aal-0.7.0
+            args: -Pselftest_aal=ESwTkggq -Pselftest_expect=active -Pselftest_mode=fast
+          - name: restart-aal-0.6.2
+            args: -Pselftest_aal=EgPi4wq9 -Pselftest_expect=active
+            restart: true
+          - name: restart-aal-0.7.0
+            args: -Pselftest_aal=ESwTkggq -Pselftest_expect=active
+            restart: true
           - name: without-aal
             args: -Pselftest_expect=off
     name: selftest (${{ matrix.name }})
@@ -84,7 +95,15 @@ jobs:
           mkdir -p run-selftest
           echo "eula=true" > run-selftest/eula.txt
           printf 'online-mode=false\nlevel-type=minecraft\\:flat\n' > run-selftest/server.properties
-          ./gradlew runSelfTest ${{ matrix.args }} || true
+          if [ "${{ matrix.restart }}" = "true" ]; then
+            ./gradlew runSelfTest ${{ matrix.args }} -Pselftest_mode=prepare || true
+            cat run-selftest/aeroghosttransit-selftest.txt
+            grep -q '^PASS' run-selftest/aeroghosttransit-selftest.txt
+            rm run-selftest/aeroghosttransit-selftest.txt
+            ./gradlew runSelfTest ${{ matrix.args }} -Pselftest_mode=resume || true
+          else
+            ./gradlew runSelfTest ${{ matrix.args }} || true
+          fi
           cat run-selftest/aeroghosttransit-selftest.txt || true
           grep -iE "aero ghost transit|aeroghosttransit|mixin.*aeroghost" run-selftest/logs/latest.log | cut -c1-600 | head -80 || true
           test -f run-selftest/aeroghosttransit-selftest.txt || tail -60 run-selftest/logs/latest.log || true

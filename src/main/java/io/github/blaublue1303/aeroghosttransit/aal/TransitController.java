@@ -11,6 +11,7 @@ import java.util.Set;
 import java.util.UUID;
 
 import org.joml.Quaterniond;
+import org.joml.Vector3d;
 import org.slf4j.Logger;
 
 import com.mojang.logging.LogUtils;
@@ -28,6 +29,7 @@ import io.github.blaublue1303.aeroghosttransit.Config;
 import io.github.blaublue1303.aeroghosttransit.logic.GhostBox;
 import io.github.blaublue1303.aeroghosttransit.logic.GhostSendPolicy;
 import io.github.blaublue1303.aeroghosttransit.logic.LodPolicy;
+import io.github.blaublue1303.aeroghosttransit.logic.ShipPart;
 
 import net.minecraft.core.BlockPos;
 import net.minecraft.server.MinecraftServer;
@@ -93,6 +95,7 @@ public final class TransitController {
         boolean pendingRelease;
         long materializedAt;
         long lastMeasured = Long.MIN_VALUE;
+        long lastAttached = Long.MIN_VALUE;
         String blockedReason;
         /** When a blocked route is tried again, in {@link #serverTick}. */
         long retryAt = Long.MAX_VALUE;
@@ -178,6 +181,10 @@ public final class TransitController {
             st.phase = Phase.WAITING_FOR_CHUNK;
             return false;
         }
+        if (!attachedChunksReady(level, vehicleId.get(), target, p.restoreCatchRotation())) {
+            st.phase = Phase.WAITING_FOR_CHUNK;
+            return false;
+        }
         if (otherSubLevelInTheWay(level, container, vehicleId.get(), target, p.restoreCatchRotation())) {
             if (st.phase != Phase.WAITING_FOR_SPACE) {
                 LOGGER.debug("Aero Ghost Transit: route {} waits, another sub-level is where the ship would appear",
@@ -198,6 +205,7 @@ public final class TransitController {
 
         MaterializationResults.clearLast();
         String name;
+        AttachedShips.beginRestore(container);
         try {
             name = p.tryMaterialize(service, level);
         } catch (RuntimeException e) {
@@ -207,6 +215,8 @@ public final class TransitController {
             LOGGER.error("Aero Ghost Transit: Automated Logistics failed to bring back route {} (ship {}). "
                     + "The route keeps running unloaded.", route.id().value(), vehicleId.get(), e);
             return false;
+        } finally {
+            AttachedShips.endRestore();
         }
         MaterializationResultType type = MaterializationResults.takeLast();
         if ("MATERIALIZED".equals(name)) {
@@ -274,6 +284,33 @@ public final class TransitController {
                     level.dimension().location());
             level.save(null, false, false);
         }
+    }
+
+    /** A coupled car that would land in an unloaded chunk makes Sable unload the whole ship again at once. */
+    private static boolean attachedChunksReady(ServerLevel level, UUID vehicleId, Vec3 target,
+            Optional<RouteRotation> rotation) {
+        if (!Config.MOVE_ATTACHED_SHIPS.get()) {
+            return true;
+        }
+        Quaterniond q = rotation.map(RouteRotation::toQuaterniond).orElseGet(Quaterniond::new);
+        for (ShipPart part : ShipShapes.get(level.getServer()).parts(vehicleId)) {
+            Vector3d at = q.transform(new Vector3d(part.x(), part.y(), part.z()));
+            BlockPos pos = BlockPos.containing(target.x + at.x, target.y + at.y, target.z + at.z);
+            if (!level.isLoaded(pos) || !level.isPositionEntityTicking(pos)) {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    /** Whether this sub-level flies an automated route of its own. */
+    static boolean isRouteVehicle(UUID vehicleId) {
+        for (RouteState st : STATES.values()) {
+            if (st.route != null && st.route.linkedController().vehicleId().filter(vehicleId::equals).isPresent()) {
+                return true;
+            }
+        }
+        return false;
     }
 
     private static boolean otherSubLevelInTheWay(ServerLevel level, ServerSubLevelContainer container, UUID vehicleId,
@@ -395,6 +432,13 @@ public final class TransitController {
                     && (st.lastMeasured == Long.MIN_VALUE || serverTick - st.lastMeasured >= MEASURE_EVERY_TICKS)) {
                 st.lastMeasured = serverTick;
                 measure(level, vehicleId.get(), controller);
+            }
+
+            // at a dock the ship may be joined to the station, which is not a part of it
+            if (loaded && vehicleId.isPresent() && !p.isWaiting() && !p.isRestoring()
+                    && (st.lastAttached == Long.MIN_VALUE || serverTick - st.lastAttached >= MEASURE_EVERY_TICKS)) {
+                st.lastAttached = serverTick;
+                measureAttached(level, vehicleId.get(), controller);
             }
 
             if (Config.GHOST_ENABLED.get()) {
@@ -550,6 +594,26 @@ public final class TransitController {
                     local.maxX - anchor.x, local.maxY - anchor.y, local.maxZ - anchor.z);
         }
         ShipSizes.get(level.getServer()).put(vehicleId, box);
+    }
+
+    /** Remembers coupled cars and other attached bodies: where they sit and what they look like. */
+    private static void measureAttached(ServerLevel level, UUID vehicleId, VehicleController controller) {
+        ServerSubLevelContainer container = SubLevelContainer.getContainer(level);
+        if (container == null || !(container.getSubLevel(vehicleId) instanceof ServerSubLevel ship) || ship.isRemoved()) {
+            return;
+        }
+        int resolution = Config.SHAPE_RESOLUTION.get();
+        Vec3 anchor = ship.logicalPose().transformPositionInverse(controller.position());
+        List<ServerSubLevel> attached = AttachedShips.attached(ship);
+        List<ShipPart> parts = AttachedShips.arrangement(ship, anchor, attached);
+        ShipShapes.get(level.getServer()).putParts(ship.getUniqueId(), parts);
+        for (ServerSubLevel body : attached) {
+            if (resolution > 0 && Config.GHOST_ENABLED.get()
+                    && parts.stream().anyMatch(part -> part.id().equals(body.getUniqueId()))) {
+                BoundingBox3ic plot = body.getPlot().getBoundingBox();
+                SCANNER.request(body, AttachedShips.partAnchor(plot), plot, resolution);
+            }
+        }
     }
 
     // ------------------------------------------------------------------------------------------------------------

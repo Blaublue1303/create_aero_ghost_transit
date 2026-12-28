@@ -38,6 +38,11 @@ public final class Config {
                     "lower case are the same.")
             .defineListAllowEmpty("excludedRoutes", List.of(), () -> "", o -> o instanceof String s && !s.isBlank());
 
+    public static final ModConfigSpec.BooleanValue MOVE_ATTACHED_SHIPS = BUILDER
+            .comment("When Automated Logistics teleports a ship to its place on the route, everything attached to it",
+                    "(coupled cars, turning parts of bearings, bodies on ropes) moves along instead of staying behind.")
+            .define("moveAttachedShips", true);
+
     public static final ModConfigSpec.BooleanValue GHOST_ENABLED = BUILDER
             .comment("Players further away see a simple dark shape (or box) where the ship is.")
             .define("ghostEnabled", true);
