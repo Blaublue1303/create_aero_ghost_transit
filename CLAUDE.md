@@ -1,6 +1,6 @@
 # Kontext – Create: Aero Ghost Transit
 
-Stand 2026-12-23, Version 0.3.0. NeoForge-Mod (Minecraft 1.21.1) als Ergänzung zu **Create Aeronautics: Automated Logistics** (AAL, SprocketGames, MIT). Für Daniels Magnetschwebebahn (ein AAL-„Airship“) auf seinem Dedicated Server. Mod-ID `aeroghosttransit`, Paket `io.github.blaublue1303.aeroghosttransit`, MIT.
+Stand 2026-12-28, Version 0.4.0. NeoForge-Mod (Minecraft 1.21.1) als Ergänzung zu **Create Aeronautics: Automated Logistics** (AAL, SprocketGames, MIT). Für Daniels Magnetschwebebahn (ein AAL-„Airship“) auf seinem Dedicated Server. Mod-ID `aeroghosttransit`, Paket `io.github.blaublue1303.aeroghosttransit`, MIT.
 
 ## Nutzer
 GitHub `Blaublue1303`, schreibt Deutsch (oft Spracheingabe). Antworten auf Deutsch. JARs immer als ZIP schicken. Versionen nie raten, Namen im AAL-Quellcode belegen.
@@ -13,6 +13,9 @@ GitHub `Blaublue1303`, schreibt Deutsch (oft Spracheingabe). Antworten auf Deuts
 - `tryMaterializeUnloadedShip` wird per Reflection aufgerufen (Rückgabetyp ist ein privates Enum). Der genaue Ergebnistyp (AMBIGUOUS/CORRUPT) kommt über `@ModifyVariable` (STORE) auf die lokale `result`. Ein `@WrapOperation` von MixinExtras wurde erst nach `postApply` angewendet und war dort nicht nachweisbar, daher die einfache Mixin-Variante.
 - AALs Cooldown in `canAttemptUnloadedMaterialize` zählt **Aufrufe**, nicht Ticks: Solange ein Spieler nah ist, wird jeden Tick aufgerufen (ergibt AALs 20-Tick-Takt). Danach `awaitingMaterialization(false)`, damit der gespeicherte Zustand nicht hängen bleibt.
 - Sable-Lease: nach Erfolg ruft AAL `SableSubLevelForceLoadService.holdForDockStop`. `TransitController.handleLeaseRelease` ruft `releaseDockStop`, sobald der Catch fertig ist (nicht bei Dock-Stopps, Timeout 1200 Ticks, Catch verloren 200 Ticks). Leases sind nicht persistent, ein Neustart hinterlässt nichts.
+- **Angehängte Körper (0.4.0):** AALs `SableSubLevelVehicleController.relocate` teleportiert nur das Sub-Level mit dem Transponder. `VehicleRelocateMixin` → `AttachedShips` bewegt `SubLevelHelper.getConnectedChain` (plus alles, was Sable beim Zurückholen mitgeladen hat) starr mit, ohne Schiffe mit eigener Route. Lage im Schiffsrahmen als `ShipPart` in `ShipShapes`, Paket `GhostPartsPayload`.
+- **Neustart (0.4.0):** AAL hält Routen in `pendingRuntimePlaybacks`, bis der Chunk des nächsten Routenpunkts geladen ist. `RestartResume` lädt ihn mit einem Ticket, das nach 100 Ticks verfällt.
+- **Wartezeiten (0.4.0):** `MaterializationLifecycleMixin` überspringt AALs 20 Ticks nur, wenn das Schiff schon länger als 40 Ticks entladen ist (Klasse erst ab AAL 0.6.0). `Playback.clearCooldown` höchstens alle 20 Ticks.
 - Redstone-Link-Abfahrt: AAL prüft `REDSTONE_LINK` über `Create.REDSTONE_LINK_NETWORK_HANDLER.hasAnyLoadedPower` (global), funktioniert also auch mit ungeladener Bahn. Nichts zu bauen.
 - `AalCompat` prüft beim Start Version (≥0.5.1) und alle Namen; sonst aus mit Fehlermeldung. `AalMixinPlugin` wendet Mixins nur an, wenn AAL da ist, und prüft in `postApply`, ob der Hook im Bytecode steckt.
 
@@ -28,4 +31,4 @@ GitHub `Blaublue1303`, schreibt Deutsch (oft Spracheingabe). Antworten auf Deuts
 Lokal geht der Build in der Cloud nicht (Maven Central 429). GitHub Actions (`.github/workflows/build.yml`): build + JUnit (AAL 0.6.2), Kompilieren gegen 0.7.0, Server-Selbsttest (`runSelfTest`, Matrix AAL 0.5.1 bis 0.7.0 / ohne AAL), Client-Test mit xvfb (`runClientTest`, Quader zeichnen, Pixelprüfung). Jars und Screenshots stehen base64 zwischen `BEGIN-FILE`/`END-FILE` im Log.
 
 ## Nicht getestet (braucht echtes Spiel)
-Neustart während der Fahrt, mehrere gekoppelte Wagen, Redstone an Bord, MSPT. Siehe `docs/TESTPLAN.md`.
+Lange Züge mit vielen Wagen, Redstone an Bord, MSPT, Shader. Neustart, 120 m/s und ein angehängter Körper laufen in der CI (`-Pselftest_mode=fast|prepare|resume`). Siehe `docs/TESTPLAN.md`.

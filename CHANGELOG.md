@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.4.0]
+- **Coupled cars come along:** when a ship is brought back in the middle of its route, everything attached to it (docked or roped cars, turning parts of swivel bearings, bodies on springs) now moves with it. Before, only the part with the transponder was moved and the rest stayed where the ship had been unloaded. Server option `moveAttachedShips`.
+- **Coupled cars in the distance:** attached parts are now drawn too, with their real shape (server and client need 0.4.0).
+- **Routes go on after a server restart:** a ship that was on its way when the server stopped waited until a player came by at exactly that place. Now its chunk is loaded for a few seconds and the ship flies on by itself. Server option `resumeAfterRestart`.
+- **Fast ships come back much sooner:** at 120 m/s a ship could already have passed the player before it was real. Several waiting times are gone.
+- `/aeroghost status` shows how many routes still wait for their ship after a restart.
+- New automatic tests: a ship with an attached body, a route at 120 m/s and a server restart during the flight.
+
 ## [0.3.0]
 - **Real ship shapes in the distance:** instead of a plain box you see the shape of the ship. Client option `ghostLook`: `SILHOUETTE` (dark shape, default), `COLORED` (with the colours of its blocks) or `BOX` (as before). The server scans each ship a little per tick, sends the shape once and remembers it after a restart. Server option `shapeResolution` (0 = only boxes).
 - **Works with more versions:** Automated Logistics 0.5.1 to 0.7.0 (before: 0.6.2 and newer).

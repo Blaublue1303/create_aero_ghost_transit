@@ -68,7 +68,7 @@ public final class AalMixinPlugin implements IMixinConfigPlugin {
 
     @Override
     public boolean shouldApplyMixin(String targetClassName, String mixinClassName) {
-        if (mixinClassName.endsWith("SelfTestScheduleMixin")) {
+        if (mixinClassName.contains(".SelfTest")) {
             return aalPresent && Boolean.getBoolean("aeroghosttransit.selftest");
         }
         return aalPresent;

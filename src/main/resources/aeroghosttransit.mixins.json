@@ -7,6 +7,7 @@
   "mixins": [
     "MaterializationLifecycleMixin",
     "PlaybackServiceMixin",
+    "SelfTestBlockerMixin",
     "SelfTestScheduleMixin",
     "VehicleRelocateMixin"
   ],

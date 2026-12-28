@@ -13,7 +13,12 @@ Made with AI assistance (Claude by Anthropic).
 ## How it works
 
 - AAL already simulates unloaded ships (`tickUnloadedTransit`) but only brings them back at hold points. A mixin
-  calls AAL's own `tryMaterializeUnloadedShip` when a player is near. There is no own loading or teleport logic.
+  calls AAL's own `tryMaterializeUnloadedShip` when a player is near. AAL loads and
+  places the ship itself.
+- AAL only teleports the body with the transponder. Everything attached to it (coupled cars, bearing parts, bodies on
+  ropes or springs) is moved along with the same movement (`moveAttachedShips`).
+- After a server restart AAL waits until the next route point of a ship is loaded. That chunk is loaded for a few
+  seconds, at most 4 routes at once, so the route goes on without a player (`resumeAfterRestart`).
 - After a mid-route restore, AAL holds a Sable lease. It is released as soon as AAL's catch is finished, so the ship
   can unload normally again. Leases at real dock stops are never touched.
 - Only `TransportMode.AIRSHIP`. `TRAIN` (Simurail) is unchanged.
@@ -31,7 +36,8 @@ Made with AI assistance (Claude by Anthropic).
 In the game: Mods > Create: Aero Ghost Transit > Config (English and German).
 
 - **Server** (`aeroghosttransit-server.toml`): `enabled`, `materializeDistance` (128), `unloadHysteresis` (32),
-  `restoreLookaheadTicks` (20), `retryBlockedSeconds` (300), `excludedRoutes`, `ghostEnabled`, `ghostDistance` (512),
+  `restoreLookaheadTicks` (20), `retryBlockedSeconds` (300), `excludedRoutes`,
+  `moveAttachedShips`, `resumeAfterRestart`, `ghostEnabled`, `ghostDistance` (512),
   `updateIntervalTicks` (10), `maxGhostsPerPlayer` (64), `shapeResolution` (40, 0 = only boxes), `driveActiveFrequency`
   (two item ids; while AAL flies a loaded ship a Redstone Link signal is sent on this frequency, e.g. to switch the
   ship's own drive off. Empty = off).
@@ -47,7 +53,7 @@ In the game: Mods > Create: Aero Ghost Transit > Config (English and German).
 
 Needs Create 6.0.10+, AAL 0.5.1+ (checked: every version from 0.5.1 to 0.7.0), Sable 2.x (2.0.0, 2.0.6 and 2.0.7
 checked in CI). Without AAL, or if a name in AAL changed, the mod switches itself off with a log message. Install on
-server and clients; clients without it just do not see the distant ships. 0.2.0 and 0.3.0 can be mixed.
+server and clients; clients without it just do not see the distant ships. Versions from 0.2.0 on can be mixed.
 
 ## License
 
