@@ -10,7 +10,7 @@ import io.github.blaublue1303.aeroghosttransit.aal.TransitController;
 /**
  * AAL waits 20 ticks after it first notices that Sable holds a stored ship, so that Sable can finish unloading it. It
  * only notices when it is asked to bring the ship back, and a ship at 120 m/s flies 120 blocks in that time. Ships that
- * were unloaded long before do not need the wait.
+ * were unloaded more than 20 ticks before do not need to wait again.
  */
 @Mixin(targets = "net.sprocketgames.create_aeronautics_automated_logistics.service.ShipMaterializationService$MaterializationLifecycle", remap = false)
 public abstract class MaterializationLifecycleMixin {

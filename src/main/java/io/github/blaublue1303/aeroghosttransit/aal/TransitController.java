@@ -218,7 +218,7 @@ public final class TransitController {
         MaterializationResults.clearLast();
         String name;
         AttachedShips.beginRestore(container);
-        restoringLongUnloaded = serverTick - st.unloadedSince > 2 * AAL_WAIT_TICKS;
+        restoringLongUnloaded = serverTick - st.unloadedSince > AAL_WAIT_TICKS;
         try {
             name = p.tryMaterialize(service, level);
         } catch (RuntimeException e) {
