@@ -127,7 +127,7 @@ public final class RouteSelfTest {
                 }
             }
             case RESUME -> {
-                return resume();
+                return resume(level);
             }
             case FLY -> {
                 return fly(level);
@@ -145,6 +145,7 @@ public final class RouteSelfTest {
         int cz = ORIGIN.getZ() >> 4;
         for (int x = fromX; x <= toX; x++) {
             for (int z = cz - 2; z <= cz + 2; z++) {
+                level.setChunkForced(x, z, false); // a forced chunk from the last start may not be ticking
                 level.setChunkForced(x, z, true);
                 level.getChunk(x, z);
             }
@@ -229,8 +230,11 @@ public final class RouteSelfTest {
     }
 
     /** Second server start of the restart test: AAL has to bring its route back from disk. */
-    private static String resume() {
+    private static String resume(ServerLevel level) {
         if (routeId == null) {
+            // only the area of the player: the ship itself waits in an unloaded chunk between the areas
+            int cx = ORIGIN.getX() >> 4;
+            force(level, cx + B_FROM, cx + B_TO);
             try {
                 String[] s = Files.readString(RESTART_FILE).trim().split(" ");
                 ship = UUID.fromString(s[0]);

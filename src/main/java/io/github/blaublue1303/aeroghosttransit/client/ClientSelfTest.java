@@ -200,7 +200,7 @@ public final class ClientSelfTest {
                         ServerPlayer player = mc.getSingleplayerServer().getPlayerList().getPlayer(playerId);
                         if (player != null) {
                             ShapeGrid.Builder block = new ShapeGrid.Builder(1, 1, 1, 1);
-                            block.add(0, 0, 0, (byte) MapColor.COLOR_GREEN.id);
+                            block.add(0, 0, 0, (byte) MapColor.EMERALD.id);
                             Network.send(player, new GhostShapePayload(PART, block.build(-0.5F, -0.5F, -0.5F)));
                             Network.send(player, new GhostShapePayload(CAR, testShape()));
                             Network.send(player, new GhostPartsPayload(SHIP, List.of(
