@@ -15,6 +15,8 @@ import com.mojang.logging.LogUtils;
 
 import io.github.blaublue1303.aeroghosttransit.aal.AalCompat;
 import io.github.blaublue1303.aeroghosttransit.logic.ShapeGrid;
+import io.github.blaublue1303.aeroghosttransit.logic.ShipPart;
+import io.github.blaublue1303.aeroghosttransit.net.GhostPartsPayload;
 import io.github.blaublue1303.aeroghosttransit.net.GhostPayload;
 import io.github.blaublue1303.aeroghosttransit.net.GhostShapePayload;
 
@@ -139,6 +141,12 @@ public final class SelfTest {
         GhostShapePayload shapeBack = GhostShapePayload.CODEC.decode(buf);
         if (!shape.sameAs(shapeBack.shape()) || !in.playbackId().equals(shapeBack.vehicleId())) {
             fails.add("shape payload round trip differs");
+        }
+        GhostPartsPayload parts = new GhostPartsPayload(in.playbackId(), List.of(
+                new ShipPart(UUID.randomUUID(), 1, -2, 14.5f, 0, 0.7071f, 0, 0.7071f)));
+        GhostPartsPayload.CODEC.encode(buf, parts);
+        if (!parts.equals(GhostPartsPayload.CODEC.decode(buf))) {
+            fails.add("parts payload round trip differs");
         }
     }
 }

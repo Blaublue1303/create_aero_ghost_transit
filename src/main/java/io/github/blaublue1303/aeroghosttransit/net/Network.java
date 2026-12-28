@@ -26,6 +26,9 @@ public final class Network {
         // since 0.3.0; optional like the others, so 0.2.0 on the other side still works (plain box)
         registrar.playToClient(GhostShapePayload.TYPE, GhostShapePayload.CODEC,
                 (payload, context) -> context.enqueueWork(() -> ClientPayloads.shape(payload)));
+        // since 0.4.0
+        registrar.playToClient(GhostPartsPayload.TYPE, GhostPartsPayload.CODEC,
+                (payload, context) -> context.enqueueWork(() -> ClientPayloads.parts(payload)));
     }
 
     public static boolean canReceive(ServerPlayer player, CustomPacketPayload.Type<?> type) {

@@ -8,6 +8,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 
+import net.minecraft.nbt.CompoundTag;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.phys.Vec3;
 import net.sprocketgames.create_aeronautics_automated_logistics.route.Route;
@@ -35,6 +36,8 @@ final class Playback {
     private static Method setAwaiting;
     private static Method transportMode;
     private static Method tryMaterialize;
+    private static Field cooldown;
+    private static Field pendingPlaybacks;
     private static Field activePlaybacks;
 
     private final Object raw;
@@ -65,6 +68,18 @@ final class Playback {
             missing.add("VehicleRoutePlaybackService.tickUnloadedTransit");
         }
         try {
+            cooldown = playback.getDeclaredField("unloadedMaterializeCooldownTicks");
+            cooldown.setAccessible(true);
+        } catch (NoSuchFieldException | RuntimeException e) {
+            cooldown = null; // not needed, the ship only comes back a bit later
+        }
+        try {
+            pendingPlaybacks = service.getDeclaredField("pendingRuntimePlaybacks");
+            pendingPlaybacks.setAccessible(true);
+        } catch (NoSuchFieldException | RuntimeException e) {
+            pendingPlaybacks = null; // not needed, routes then wait after a restart as in AAL alone
+        }
+        try {
             activePlaybacks = service.getDeclaredField("activePlaybacks");
             activePlaybacks.setAccessible(true);
         } catch (NoSuchFieldException | RuntimeException e) {
@@ -89,6 +104,19 @@ final class Playback {
             return (Map<RouteId, Object>) activePlaybacks.get(AutomatedLogisticsServices.PLAYBACK);
         } catch (IllegalAccessException e) {
             throw new IllegalStateException("activePlaybacks not readable", e);
+        }
+    }
+
+    /** Routes AAL has read from disk but whose ship is not live yet, with their saved data. Read only. */
+    @SuppressWarnings("unchecked")
+    static Map<RouteId, CompoundTag> pendingAfterRestart() {
+        if (pendingPlaybacks == null) {
+            return Map.of();
+        }
+        try {
+            return (Map<RouteId, CompoundTag>) pendingPlaybacks.get(AutomatedLogisticsServices.PLAYBACK);
+        } catch (IllegalAccessException e) {
+            return Map.of();
         }
     }
 
@@ -122,6 +150,20 @@ final class Playback {
     String tryMaterialize(VehicleRoutePlaybackService service, ServerLevel level) {
         Object outcome = invoke(tryMaterialize, service, level, raw, false);
         return outcome instanceof Enum<?> e ? e.name() : String.valueOf(outcome);
+    }
+
+    /**
+     * AAL tries at most every 20 calls, and counts calls instead of ticks: a counter left over from the last try long
+     * ago would delay the ship. Only call this if the last try was at least 20 ticks ago.
+     */
+    void clearCooldown() {
+        if (cooldown != null) {
+            try {
+                cooldown.setInt(raw, 0);
+            } catch (IllegalAccessException e) {
+                cooldown = null;
+            }
+        }
     }
 
     Route route() {

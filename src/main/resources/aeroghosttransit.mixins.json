@@ -5,8 +5,11 @@
   "plugin": "io.github.blaublue1303.aeroghosttransit.aal.AalMixinPlugin",
   "compatibilityLevel": "JAVA_21",
   "mixins": [
+    "MaterializationLifecycleMixin",
     "PlaybackServiceMixin",
-    "SelfTestScheduleMixin"
+    "SelfTestBlockerMixin",
+    "SelfTestScheduleMixin",
+    "VehicleRelocateMixin"
   ],
   "injectors": {
     "defaultRequire": 0

@@ -2,6 +2,7 @@ package io.github.blaublue1303.aeroghosttransit.client;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.UUID;
 
 import org.joml.Matrix4f;
 import org.joml.Quaternionf;
@@ -14,6 +15,7 @@ import com.mojang.blaze3d.vertex.VertexConsumer;
 import io.github.blaublue1303.aeroghosttransit.ClientConfig;
 import io.github.blaublue1303.aeroghosttransit.ClientConfig.GhostLook;
 import io.github.blaublue1303.aeroghosttransit.logic.GhostStyle;
+import io.github.blaublue1303.aeroghosttransit.logic.ShipPart;
 
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.renderer.MultiBufferSource;
@@ -98,7 +100,14 @@ public final class GhostRenderer {
                 Matrix4f modelView = new Matrix4f(RenderSystem.getModelViewMatrix()).mul(pose)
                         .translate((float) (pos[0] - cam.x), (float) (pos[1] - cam.y), (float) (pos[2] - cam.z))
                         .rotate(new Quaternionf(ghost.rotation(partialTick)));
-                GhostShapes.draw(ghost.vehicleId().get(), look, modelView);
+                UUID ship = ghost.vehicleId().get();
+                GhostShapes.draw(ship, look, modelView);
+                for (ShipPart part : GhostShapes.parts(ship)) {
+                    if (GhostShapes.has(part.id())) {
+                        GhostShapes.draw(part.id(), look, new Matrix4f(modelView).translate(part.x(), part.y(), part.z())
+                                .rotate(new Quaternionf(part.qx(), part.qy(), part.qz(), part.qw())));
+                    }
+                }
             }
         } finally {
             VertexBuffer.unbind();

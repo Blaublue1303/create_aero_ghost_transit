@@ -11,6 +11,7 @@ import java.util.Set;
 import java.util.UUID;
 
 import org.joml.Quaterniond;
+import org.joml.Vector3d;
 import org.slf4j.Logger;
 
 import com.mojang.logging.LogUtils;
@@ -28,6 +29,7 @@ import io.github.blaublue1303.aeroghosttransit.Config;
 import io.github.blaublue1303.aeroghosttransit.logic.GhostBox;
 import io.github.blaublue1303.aeroghosttransit.logic.GhostSendPolicy;
 import io.github.blaublue1303.aeroghosttransit.logic.LodPolicy;
+import io.github.blaublue1303.aeroghosttransit.logic.ShipPart;
 
 import net.minecraft.core.BlockPos;
 import net.minecraft.server.MinecraftServer;
@@ -72,6 +74,10 @@ public final class TransitController {
     private static long serverTick;
     /** A ship that Sable has never saved asks for a save; five minutes later the normal autosave has run anyway. */
     private static final int SAVE_AGAIN_TICKS = 6000;
+    /** AAL's own waiting times when it brings back a ship. */
+    private static final int AAL_WAIT_TICKS = 20;
+    private static boolean restoringLongUnloaded;
+    private static final RestartResume RESUME = new RestartResume();
     /** Levels to save at the end of this tick, see {@link #neverSaved}. */
     private static final Set<ServerLevel> LEVELS_TO_SAVE = new HashSet<>();
 
@@ -93,12 +99,16 @@ public final class TransitController {
         boolean pendingRelease;
         long materializedAt;
         long lastMeasured = Long.MIN_VALUE;
+        long lastAttached = Long.MIN_VALUE;
         String blockedReason;
         /** When a blocked route is tried again, in {@link #serverTick}. */
         long retryAt = Long.MAX_VALUE;
         long unloadedAt = -LOOKAHEAD_PAUSE_TICKS;
         /** No further world save is asked for this ship before this tick. */
         long nextSaveAt = Long.MIN_VALUE;
+        long lastAttempt = -AAL_WAIT_TICKS;
+        /** The last tick the ship was seen loaded. */
+        long unloadedSince = Long.MIN_VALUE / 2;
         ServerLevel level;
         double nearestDistance = Double.POSITIVE_INFINITY;
         /** Closest distance to any player within the next {@code restoreLookaheadTicks}. */
@@ -146,6 +156,11 @@ public final class TransitController {
         RouteState st = STATES.computeIfAbsent(route.id(), id -> new RouteState());
         st.route = route;
         if (!st.wantMaterialize || st.blockedReason != null) {
+            if (serverTick >= st.nextSaveAt && p.isUnloadedTransit()
+                    && !LodPolicy.nameMatches(route.name(), Config.EXCLUDED_ROUTES.get())) {
+                // early, so that a fast ship does not have to wait for it when a player is near
+                saveIfNeverSaved(st, level, route.linkedController().vehicleId());
+            }
             return false;
         }
         // AAL handles dock stops itself; paused, queued or already catching playbacks are left alone
@@ -178,6 +193,10 @@ public final class TransitController {
             st.phase = Phase.WAITING_FOR_CHUNK;
             return false;
         }
+        if (!attachedChunksReady(level, vehicleId.get(), target, p.restoreCatchRotation())) {
+            st.phase = Phase.WAITING_FOR_CHUNK;
+            return false;
+        }
         if (otherSubLevelInTheWay(level, container, vehicleId.get(), target, p.restoreCatchRotation())) {
             if (st.phase != Phase.WAITING_FOR_SPACE) {
                 LOGGER.debug("Aero Ghost Transit: route {} waits, another sub-level is where the ship would appear",
@@ -187,17 +206,19 @@ public final class TransitController {
             return false;
         }
 
-        if (neverSaved(container, vehicleId.get())) {
+        if (saveIfNeverSaved(st, level, vehicleId)) {
             st.phase = Phase.WAITING_FOR_SAVE;
-            if (serverTick >= st.nextSaveAt && !level.noSave()) {
-                st.nextSaveAt = serverTick + SAVE_AGAIN_TICKS;
-                LEVELS_TO_SAVE.add(level);
-            }
             return false;
+        }
+        if (serverTick - st.lastAttempt >= AAL_WAIT_TICKS) {
+            st.lastAttempt = serverTick;
+            p.clearCooldown();
         }
 
         MaterializationResults.clearLast();
         String name;
+        AttachedShips.beginRestore(container);
+        restoringLongUnloaded = serverTick - st.unloadedSince > AAL_WAIT_TICKS;
         try {
             name = p.tryMaterialize(service, level);
         } catch (RuntimeException e) {
@@ -207,6 +228,9 @@ public final class TransitController {
             LOGGER.error("Aero Ghost Transit: Automated Logistics failed to bring back route {} (ship {}). "
                     + "The route keeps running unloaded.", route.id().value(), vehicleId.get(), e);
             return false;
+        } finally {
+            AttachedShips.endRestore();
+            restoringLongUnloaded = false;
         }
         MaterializationResultType type = MaterializationResults.takeLast();
         if ("MATERIALIZED".equals(name)) {
@@ -262,6 +286,24 @@ public final class TransitController {
         return holding != null && holding.pointer() == null;
     }
 
+    /** Asks for one world save if the ship needs it. @return true if the ship has to wait for that save */
+    private static boolean saveIfNeverSaved(RouteState st, ServerLevel level, Optional<UUID> vehicleId) {
+        ServerSubLevelContainer container = SubLevelContainer.getContainer(level);
+        if (container == null || vehicleId.isEmpty() || !neverSaved(container, vehicleId.get())) {
+            return false;
+        }
+        if (serverTick >= st.nextSaveAt && !level.noSave()) {
+            st.nextSaveAt = serverTick + SAVE_AGAIN_TICKS;
+            LEVELS_TO_SAVE.add(level);
+        }
+        return true;
+    }
+
+    /** True while AAL brings back a ship that Sable has finished unloading long ago, see the lifecycle mixin. */
+    public static boolean restoringLongUnloadedShip() {
+        return restoringLongUnloaded;
+    }
+
     /** The same save as Minecraft's autosave, so ship and world stay consistent on disk. */
     private static void saveLevels() {
         if (LEVELS_TO_SAVE.isEmpty()) {
@@ -274,6 +316,33 @@ public final class TransitController {
                     level.dimension().location());
             level.save(null, false, false);
         }
+    }
+
+    /** A coupled car that would land in an unloaded chunk makes Sable unload the whole ship again at once. */
+    private static boolean attachedChunksReady(ServerLevel level, UUID vehicleId, Vec3 target,
+            Optional<RouteRotation> rotation) {
+        if (!Config.MOVE_ATTACHED_SHIPS.get()) {
+            return true;
+        }
+        Quaterniond q = rotation.map(RouteRotation::toQuaterniond).orElseGet(Quaterniond::new);
+        for (ShipPart part : ShipShapes.get(level.getServer()).parts(vehicleId)) {
+            Vector3d at = q.transform(new Vector3d(part.x(), part.y(), part.z()));
+            BlockPos pos = BlockPos.containing(target.x + at.x, target.y + at.y, target.z + at.z);
+            if (!level.isLoaded(pos) || !level.isPositionEntityTicking(pos)) {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    /** Whether this sub-level flies an automated route of its own. */
+    static boolean isRouteVehicle(UUID vehicleId) {
+        for (RouteState st : STATES.values()) {
+            if (st.route != null && st.route.linkedController().vehicleId().filter(vehicleId::equals).isPresent()) {
+                return true;
+            }
+        }
+        return false;
     }
 
     private static boolean otherSubLevelInTheWay(ServerLevel level, ServerSubLevelContainer container, UUID vehicleId,
@@ -316,6 +385,7 @@ public final class TransitController {
         Map<RouteId, Object> playbacks = Playback.all();
         SCANNER.tick();
         saveLevels();
+        RESUME.tick(server, serverTick);
         Set<RouteId> seen = new HashSet<>();
         if (intervalTick) {
             GHOSTS.beginPass();
@@ -346,6 +416,7 @@ public final class TransitController {
             boolean loaded = controller != null && controller.isLoaded(level) && controller.isAssembled();
             st.loaded = loaded;
             if (loaded) {
+                st.unloadedSince = serverTick;
                 st.blockedReason = null;
                 st.failedInARow = 0;
             } else if (st.blockedReason != null && serverTick >= st.retryAt) {
@@ -368,6 +439,11 @@ public final class TransitController {
             Vec3 velocity = velocity(st, pos);
             Optional<UUID> vehicleId = route.linkedController().vehicleId();
             if (!intervalTick) {
+                if (!loaded && !st.wantMaterialize && velocity.lengthSqr() > 1.0D) {
+                    // more than 20 m/s: half a second until the next regular check is too long
+                    updateNearest(level, st, pos, velocity);
+                    st.wantMaterialize = wantRestore(st);
+                }
                 if (Config.GHOST_ENABLED.get() && st.ghostRecipients > 0 && st.sentPosition != null
                         && GhostSendPolicy.sendEarly(st.sentPosition, st.sentVelocity, serverTick - st.sentTick,
                                 new double[] {pos.x, pos.y, pos.z}, interval)) {
@@ -387,14 +463,20 @@ public final class TransitController {
                 st.unloadedAt = serverTick;
             }
             st.wasLoaded = loaded;
-            st.wantMaterialize = !loaded && LodPolicy.wantRestore(st.nearestDistance, st.approachDistance,
-                    st.nearAfterUnload, serverTick - st.unloadedAt < LOOKAHEAD_PAUSE_TICKS, d, h);
+            st.wantMaterialize = !loaded && wantRestore(st);
             st.phase = phase(p, st, loaded);
 
             if (loaded && vehicleId.isPresent()
                     && (st.lastMeasured == Long.MIN_VALUE || serverTick - st.lastMeasured >= MEASURE_EVERY_TICKS)) {
                 st.lastMeasured = serverTick;
                 measure(level, vehicleId.get(), controller);
+            }
+
+            // at a dock the ship may be joined to the station, which is not a part of it
+            if (loaded && vehicleId.isPresent() && !p.isWaiting() && !p.isRestoring()
+                    && (st.lastAttached == Long.MIN_VALUE || serverTick - st.lastAttached >= MEASURE_EVERY_TICKS)) {
+                st.lastAttached = serverTick;
+                measureAttached(level, vehicleId.get(), controller);
             }
 
             if (Config.GHOST_ENABLED.get()) {
@@ -415,6 +497,12 @@ public final class TransitController {
             DriveSignal.remove(e.getKey());
             return true;
         });
+    }
+
+    private static boolean wantRestore(RouteState st) {
+        return LodPolicy.wantRestore(st.nearestDistance, st.approachDistance, st.nearAfterUnload,
+                serverTick - st.unloadedAt < LOOKAHEAD_PAUSE_TICKS, Config.MATERIALIZE_DISTANCE.get(),
+                Config.UNLOAD_HYSTERESIS.get());
     }
 
     private static Phase phase(Playback p, RouteState st, boolean loaded) {
@@ -552,6 +640,26 @@ public final class TransitController {
         ShipSizes.get(level.getServer()).put(vehicleId, box);
     }
 
+    /** Remembers coupled cars and other attached bodies: where they sit and what they look like. */
+    private static void measureAttached(ServerLevel level, UUID vehicleId, VehicleController controller) {
+        ServerSubLevelContainer container = SubLevelContainer.getContainer(level);
+        if (container == null || !(container.getSubLevel(vehicleId) instanceof ServerSubLevel ship) || ship.isRemoved()) {
+            return;
+        }
+        int resolution = Config.SHAPE_RESOLUTION.get();
+        Vec3 anchor = ship.logicalPose().transformPositionInverse(controller.position());
+        List<ServerSubLevel> attached = AttachedShips.attached(ship);
+        List<ShipPart> parts = AttachedShips.arrangement(ship, anchor, attached);
+        ShipShapes.get(level.getServer()).putParts(ship.getUniqueId(), parts);
+        for (ServerSubLevel body : attached) {
+            if (resolution > 0 && Config.GHOST_ENABLED.get()
+                    && parts.stream().anyMatch(part -> part.id().equals(body.getUniqueId()))) {
+                BoundingBox3ic plot = body.getPlot().getBoundingBox();
+                SCANNER.request(body, AttachedShips.partAnchor(plot), plot, resolution);
+            }
+        }
+    }
+
     // ------------------------------------------------------------------------------------------------------------
 
     public static void onPlayerLogout(ServerPlayer player) {
@@ -573,6 +681,7 @@ public final class TransitController {
         }
         STATES.clear();
         LEVELS_TO_SAVE.clear();
+        RESUME.clear();
         MaterializationResults.clear();
         LOGGER.debug("Aero Ghost Transit: state cleared ({})", reason);
     }
@@ -580,6 +689,7 @@ public final class TransitController {
     public static void serverStopped() {
         STATES.clear();
         LEVELS_TO_SAVE.clear();
+        RESUME.clear();
         SCANNER.clear();
         GHOSTS.clear();
         DriveSignal.clear();
@@ -604,6 +714,10 @@ public final class TransitController {
                     st.pendingRelease ? " | lease held" : "",
                     DriveSignal.active(id) ? " | drive signal on" : ""));
         });
+        int waiting = AalCompat.active() ? RestartResume.waiting() : 0;
+        if (waiting > 0) {
+            lines.add(waiting + " more routes wait for their ship since the server start");
+        }
         return lines;
     }
 

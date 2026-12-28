@@ -59,6 +59,7 @@ neoForge {
             programArgument '--nogui'
             gameDirectory = project.file('run-selftest')
             systemProperty 'aeroghosttransit.selftest', 'true'
+            systemProperty 'aeroghosttransit.selftest.mode', (project.findProperty('selftest_mode') ?: 'normal').toString()
             systemProperty 'aeroghosttransit.selftest.expect', (project.findProperty('selftest_expect') ?: 'active').toString()
         }
         // CI: real client, draws a box sent through the mod's channel and checks the pixels, see ClientSelfTest.
