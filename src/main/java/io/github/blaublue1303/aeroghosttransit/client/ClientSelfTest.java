@@ -15,6 +15,8 @@ import com.mojang.logging.LogUtils;
 
 import io.github.blaublue1303.aeroghosttransit.ClientConfig;
 import io.github.blaublue1303.aeroghosttransit.logic.ShapeGrid;
+import io.github.blaublue1303.aeroghosttransit.logic.ShipPart;
+import io.github.blaublue1303.aeroghosttransit.net.GhostPartsPayload;
 import io.github.blaublue1303.aeroghosttransit.net.GhostPayload;
 import io.github.blaublue1303.aeroghosttransit.net.GhostRemovePayload;
 import io.github.blaublue1303.aeroghosttransit.net.GhostShapePayload;
@@ -53,7 +55,10 @@ public final class ClientSelfTest {
 
     private static final UUID SHIP = UUID.nameUUIDFromBytes("aeroghost-ship".getBytes(StandardCharsets.UTF_8));
 
-    private enum Phase { WAIT_TITLE, LOADING, SEND, WAIT_BOX, SHOT, SHAPE, WAIT_SHAPE, SHAPE_SHOT, COLOR_SHOT, REMOVE, WAIT_GONE, FPS_EMPTY, BENCH, DONE }
+    private static final UUID PART = UUID.nameUUIDFromBytes("aeroghost-part".getBytes(StandardCharsets.UTF_8));
+    private static final UUID CAR = UUID.nameUUIDFromBytes("aeroghost-car".getBytes(StandardCharsets.UTF_8));
+
+    private enum Phase { WAIT_TITLE, LOADING, SEND, WAIT_BOX, SHOT, SHAPE, WAIT_SHAPE, SHAPE_SHOT, COLOR_SHOT, PARTS_SHOT, REMOVE, WAIT_GONE, FPS_EMPTY, BENCH, DONE }
 
     private static Phase phase = Phase.WAIT_TITLE;
     private static int ticks;
@@ -184,6 +189,37 @@ public final class ClientSelfTest {
                 int b = wall >> 16 & 255;
                 check(r > 60 && r > 2 * g && r > 2 * b, "coloured ship shape is red (" + Integer.toHexString(wall) + ")");
                 Screenshot.grab(mc.gameDirectory, "aeroghost-colored.png", mc.getMainRenderTarget(), message -> {
+                });
+                next(Phase.PARTS_SHOT);
+            }
+            case PARTS_SHOT -> {
+                // two attached bodies: a green block in the hole and a second car next to the ship
+                if (ticks == 1) {
+                    UUID playerId = mc.player.getUUID();
+                    mc.getSingleplayerServer().execute(() -> {
+                        ServerPlayer player = mc.getSingleplayerServer().getPlayerList().getPlayer(playerId);
+                        if (player != null) {
+                            ShapeGrid.Builder block = new ShapeGrid.Builder(1, 1, 1, 1);
+                            block.add(0, 0, 0, (byte) MapColor.COLOR_GREEN.id);
+                            Network.send(player, new GhostShapePayload(PART, block.build(-0.5F, -0.5F, -0.5F)));
+                            Network.send(player, new GhostShapePayload(CAR, testShape()));
+                            Network.send(player, new GhostPartsPayload(SHIP, List.of(
+                                    new ShipPart(PART, 0, 0, -1, 0, 0, 0, 1), new ShipPart(CAR, 14, 0, 4, 0, 0.3827F, 0,
+                                            0.9239F))));
+                        }
+                    });
+                    sendGhost(mc);
+                }
+                if (ticks < 8) {
+                    return;
+                }
+                int center = centerPixel(mc);
+                int r = center & 255;
+                int g = center >> 8 & 255;
+                int b = center >> 16 & 255;
+                check(g > 40 && g > 1.3 * r && g > 1.3 * b,
+                        "attached body is drawn with the ship (" + Integer.toHexString(center) + ")");
+                Screenshot.grab(mc.gameDirectory, "aeroghost-parts.png", mc.getMainRenderTarget(), message -> {
                 });
                 ClientConfig.GHOST_LOOK.set(ClientConfig.GhostLook.SILHOUETTE);
                 next(Phase.REMOVE);

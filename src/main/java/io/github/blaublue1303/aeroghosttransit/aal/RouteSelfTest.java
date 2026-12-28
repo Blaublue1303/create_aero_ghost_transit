@@ -30,6 +30,7 @@ import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.entity.BlockEntity;
 import net.minecraft.world.level.block.state.properties.BlockStateProperties;
 import net.minecraft.world.phys.Vec3;
+import net.neoforged.neoforge.common.ModConfigSpec;
 import net.sprocketgames.create_aeronautics_automated_logistics.AutomatedLogisticsConfig;
 import net.sprocketgames.create_aeronautics_automated_logistics.route.PlaybackMode;
 import net.sprocketgames.create_aeronautics_automated_logistics.route.Route;
@@ -284,7 +285,14 @@ public final class RouteSelfTest {
         RouteRotation rotation = controller.get().routeRotation().orElse(new RouteRotation(0, 0, 0, 1));
         List<RoutePoint> points = new ArrayList<>();
         if (FAST) {
-            AutomatedLogisticsConfig.MAX_PLAYBACK_SPEED_BLOCKS_PER_SECOND.set(240.0D);
+            try {
+                // the option does not exist in AAL 0.5
+                ((ModConfigSpec.DoubleValue) AutomatedLogisticsConfig.class
+                        .getField("MAX_PLAYBACK_SPEED_BLOCKS_PER_SECOND").get(null)).set(240.0D);
+            } catch (ReflectiveOperationException e) {
+                lastStart = "no speed option in this Automated Logistics";
+                return false;
+            }
         }
         for (int t = 0; t <= ROUTE_LENGTH / SPEED; t += 20) {
             points.add(RoutePoint.withRotation(from.add(t * SPEED, 0, 0), Optional.empty(), rotation, t,
@@ -364,6 +372,9 @@ public final class RouteSelfTest {
             List<ShipPart> parts = ShipShapes.get(level.getServer()).parts(ship);
             if (parts.size() != 1 || ShipShapes.get(level.getServer()).shape(parts.get(0).id()) == null) {
                 return fail("no shape of the attached body: " + parts, st);
+            }
+            if (restoredAt > (B_FROM + B_TO) * 8 - 40) {
+                return fail("the ship came back too late, the player is at " + (B_FROM + B_TO) * 8, st);
             }
             if (maxDeviation > 7.0D + SPEED) {
                 return fail("ship was off the route", st);

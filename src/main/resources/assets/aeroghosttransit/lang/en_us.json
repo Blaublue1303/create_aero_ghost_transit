@@ -12,6 +12,8 @@
   "aeroghosttransit.configuration.retryBlockedSeconds.tooltip": "Ships that could not be brought back several times in a row are tried again after this many seconds. 0 = never.",
   "aeroghosttransit.configuration.moveAttachedShips": "Move attached ships",
   "aeroghosttransit.configuration.moveAttachedShips.tooltip": "When a ship is brought back to its route, coupled cars, turning parts of bearings and bodies on ropes move along instead of staying behind.",
+  "aeroghosttransit.configuration.resumeAfterRestart": "Resume after a restart",
+  "aeroghosttransit.configuration.resumeAfterRestart.tooltip": "A ship that was on its way when the server stopped flies on by itself, without a player having to go there.",
   "aeroghosttransit.configuration.excludedRoutes": "Excluded routes",
   "aeroghosttransit.configuration.excludedRoutes.tooltip": "Routes this mod leaves completely alone. * matches any text; upper and lower case are the same.",
   "aeroghosttransit.configuration.excludedRoutes.button": "Edit",

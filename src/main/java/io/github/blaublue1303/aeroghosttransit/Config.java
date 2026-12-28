@@ -43,6 +43,12 @@ public final class Config {
                     "(coupled cars, turning parts of bearings, bodies on ropes) moves along instead of staying behind.")
             .define("moveAttachedShips", true);
 
+    public static final ModConfigSpec.BooleanValue RESUME_AFTER_RESTART = BUILDER
+            .comment("After a server restart Automated Logistics lets a ship that was on its way wait until its next route",
+                    "point is loaded. With true that chunk is loaded for a few seconds, so the route goes on without a",
+                    "player there.")
+            .define("resumeAfterRestart", true);
+
     public static final ModConfigSpec.BooleanValue GHOST_ENABLED = BUILDER
             .comment("Players further away see a simple dark shape (or box) where the ship is.")
             .define("ghostEnabled", true);

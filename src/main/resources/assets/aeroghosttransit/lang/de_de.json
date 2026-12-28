@@ -12,6 +12,8 @@
   "aeroghosttransit.configuration.retryBlockedSeconds.tooltip": "Schiffe, die mehrmals hintereinander nicht zurückgeholt werden konnten, werden nach so vielen Sekunden erneut versucht. 0 = nie.",
   "aeroghosttransit.configuration.moveAttachedShips": "Angehängtes mitnehmen",
   "aeroghosttransit.configuration.moveAttachedShips.tooltip": "Wird ein Schiff auf seine Strecke zurückgeholt, kommen gekoppelte Wagen, drehende Teile von Lagern und Teile an Seilen mit, statt zurückzubleiben.",
+  "aeroghosttransit.configuration.resumeAfterRestart": "Nach Neustart weiterfahren",
+  "aeroghosttransit.configuration.resumeAfterRestart.tooltip": "Ein Schiff, das beim Serverstopp unterwegs war, fährt von selbst weiter, ohne dass ein Spieler hingehen muss.",
   "aeroghosttransit.configuration.excludedRoutes": "Ausgeschlossene Strecken",
   "aeroghosttransit.configuration.excludedRoutes.tooltip": "Strecken, die diese Mod komplett in Ruhe lässt. * steht für beliebigen Text; Groß- und Kleinschreibung ist egal.",
   "aeroghosttransit.configuration.excludedRoutes.button": "Bearbeiten",
