@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.5.0]
+- **New settings window in the look of Create's train schedule** (Mods > Create: Aero Ghost Transit > Config, or a key you can set under Controls). It replaces the plain list.
+- **Live preview:** a ship runs along a distance bar and shows what you see at that distance: the real ship, its distant shape or nothing. If the server has sent a distant ship, the preview shows that ship, else a small maglev. Drag it to turn it.
+- **Drag the distances:** the bring-back distance and the range of the distant ships are two marks on the bar.
+- Colour swatches or #RRGGBB, switches, and values that change with the mouse wheel. Changes apply at once.
+- Server settings can be changed in your own world; on a server they are shown but locked.
+- The old list with all settings is still there (button at the bottom left), also for excluded routes and the frequency.
+
 ## [0.4.0]
 - **Coupled cars come along:** when a ship is brought back in the middle of its route, everything attached to it (docked or roped cars, turning parts of swivel bearings, bodies on springs) now moves with it. Before, only the part with the transponder was moved and the rest stayed where the ship had been unloaded. Server option `moveAttachedShips`.
 - **Coupled cars in the distance:** attached parts are now drawn too, with their real shape (server and client need 0.4.0).

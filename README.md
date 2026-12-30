@@ -33,7 +33,9 @@ Made with AI assistance (Claude by Anthropic).
 
 ## Config
 
-In the game: Mods > Create: Aero Ghost Transit > Config (English and German).
+In the game: Mods > Create: Aero Ghost Transit > Config (English and German), or a key set under Controls. The window
+looks like Create's train schedule: a preview shows the ship at every distance, the two distances are marks that can be
+dragged. Server settings can be changed there only in your own world.
 
 - **Server** (`aeroghosttransit-server.toml`): `enabled`, `materializeDistance` (128), `unloadHysteresis` (32),
   `restoreLookaheadTicks` (20), `retryBlockedSeconds` (300), `excludedRoutes`,

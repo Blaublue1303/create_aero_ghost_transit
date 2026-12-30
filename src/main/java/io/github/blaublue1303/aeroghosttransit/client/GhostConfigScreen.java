@@ -90,6 +90,8 @@ public final class GhostConfigScreen extends AbstractSimiScreen {
     /** Seconds the ship needs from one end of the bar to the other. */
     private static final float TRIP_SECONDS = 14;
 
+    private static final float BASE_PITCH = 0.18F;
+
     @Nullable
     private final Screen parent;
     private final ModContainer container;
@@ -104,7 +106,7 @@ public final class GhostConfigScreen extends AbstractSimiScreen {
     private long lastFrame;
     private float trip = 0.1F;
     private float yaw = 0.6F;
-    private float pitch = 0.32F;
+    private float pitch = BASE_PITCH;
     private long turnedAt;
     /** Fixed distance on the bar for the client test, else -1. */
     private double testDistance = -1;
@@ -637,7 +639,7 @@ public final class GhostConfigScreen extends AbstractSimiScreen {
         }
         if (drag != Drag.SHIP && now - turnedAt > 1500) {
             yaw += seconds * 0.35F;
-            pitch += (0.32F - pitch) * Math.min(1, seconds * 2);
+            pitch += (BASE_PITCH - pitch) * Math.min(1, seconds * 2);
         }
 
         AllGuiTextures.SCHEDULE.render(graphics, guiLeft, guiTop);
@@ -855,9 +857,11 @@ public final class GhostConfigScreen extends AbstractSimiScreen {
                 lines.add(hint("drag_mark"));
             }
         } else if (row != null && !(row instanceof Heading)) {
-            describe(lines, row.name, row.server);
-            if (row.editable()) {
+            // on the control only how to use it, so the text does not cover what is being changed
+            if (row.editable() && overControl(row, mouseX)) {
                 row.hints(lines);
+            } else {
+                describe(lines, row.name, row.server);
             }
         } else if (overShip(mouseX, mouseY) && Util.getMillis() - turnedAt > 1500) {
             lines.add(hint("drag_ship"));
@@ -1055,7 +1059,7 @@ public final class GhostConfigScreen extends AbstractSimiScreen {
         testDistance = blocks;
         turnedAt = Long.MAX_VALUE / 2;
         yaw = 0.6F;
-        pitch = 0.32F;
+        pitch = BASE_PITCH;
     }
 
     /** Screen position (GUI pixels) of the middle of the ship. */

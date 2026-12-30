@@ -14,7 +14,7 @@ A server-side helper for **Create Aeronautics: Automated Logistics**. Long autom
 - The distant ship is drawn **ahead along the ship's speed**, so fast ships (120 m/s tested) are not drawn behind, and an extra update is sent when the ship turns or stops.
 - Optional: a Create Redstone Link frequency signal while Automated Logistics flies a loaded ship.
 - `/aeroghost status` (operators) shows every route, its state and the nearest player. `/aeroghost retry` tries blocked ships again.
-- Settings can be changed in the game (Mods > Config), in English and German.
+- **Settings window in the look of Create's train schedule** (Mods > Config, or a key of your choice), in English and German: a live preview shows the ship at every distance, and the two distances can be dragged with the mouse.
 
 ## Needs
 
