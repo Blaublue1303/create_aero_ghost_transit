@@ -1,6 +1,6 @@
 # Changelog
 
-## [0.5.0]
+## [0.4.1]
 - **New settings window in the look of Create's train schedule** (Mods > Create: Aero Ghost Transit > Config, or a key you can set under Controls). It replaces the plain list.
 - **Live preview:** a ship runs along a distance bar and shows what you see at that distance: the real ship, its distant shape or nothing. If the server has sent a distant ship, the preview shows that ship, else a small maglev. Drag it to turn it.
 - **Drag the distances:** the bring-back distance and the range of the distant ships are two marks on the bar.
