@@ -8,12 +8,15 @@ import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 
+import org.lwjgl.glfw.GLFW;
 import org.slf4j.Logger;
 
 import com.mojang.blaze3d.platform.NativeImage;
 import com.mojang.logging.LogUtils;
 
+import io.github.blaublue1303.aeroghosttransit.AeroGhostTransit;
 import io.github.blaublue1303.aeroghosttransit.ClientConfig;
+import io.github.blaublue1303.aeroghosttransit.Config;
 import io.github.blaublue1303.aeroghosttransit.logic.ShapeGrid;
 import io.github.blaublue1303.aeroghosttransit.logic.ShipPart;
 import io.github.blaublue1303.aeroghosttransit.net.GhostPartsPayload;
@@ -38,7 +41,10 @@ import net.minecraft.world.level.levelgen.WorldOptions;
 import net.minecraft.world.level.levelgen.presets.WorldPresets;
 import net.minecraft.world.level.material.MapColor;
 import net.minecraft.world.phys.Vec3;
+import net.neoforged.fml.ModContainer;
+import net.neoforged.fml.ModList;
 import net.neoforged.neoforge.client.event.ClientTickEvent;
+import net.neoforged.neoforge.client.gui.IConfigScreenFactory;
 import net.neoforged.neoforge.common.NeoForge;
 
 /**
@@ -58,7 +64,7 @@ public final class ClientSelfTest {
     private static final UUID PART = UUID.nameUUIDFromBytes("aeroghost-part".getBytes(StandardCharsets.UTF_8));
     private static final UUID CAR = UUID.nameUUIDFromBytes("aeroghost-car".getBytes(StandardCharsets.UTF_8));
 
-    private enum Phase { WAIT_TITLE, LOADING, SEND, WAIT_BOX, SHOT, SHAPE, WAIT_SHAPE, SHAPE_SHOT, COLOR_SHOT, PARTS_SHOT, REMOVE, WAIT_GONE, FPS_EMPTY, BENCH, DONE }
+    private enum Phase { WAIT_TITLE, LOADING, SEND, WAIT_BOX, SHOT, SHAPE, WAIT_SHAPE, SHAPE_SHOT, COLOR_SHOT, PARTS_SHOT, MENU, MENU_LOOKS, MENU_INPUT, MENU_CLOSE, REMOVE, WAIT_GONE, FPS_EMPTY, BENCH, DONE }
 
     private static Phase phase = Phase.WAIT_TITLE;
     private static int ticks;
@@ -222,6 +228,122 @@ public final class ClientSelfTest {
                 Screenshot.grab(mc.gameDirectory, "aeroghost-parts.png", mc.getMainRenderTarget(), message -> {
                 });
                 ClientConfig.GHOST_LOOK.set(ClientConfig.GhostLook.SILHOUETTE);
+                next(Phase.MENU);
+            }
+            case MENU -> {
+                // through the "Config" button's factory, like a player
+                if (ticks == 1) {
+                    mc.options.guiScale().set(3);
+                    mc.resizeDisplay();
+                    ModContainer mod = ModList.get().getModContainerById(AeroGhostTransit.MOD_ID).orElseThrow();
+                    mc.setScreen(IConfigScreenFactory.getForMod(mod.getModInfo()).orElseThrow().createScreen(mod, null));
+                    check(mc.screen instanceof GhostConfigScreen, "settings window opens");
+                }
+                if (ticks == 1) {
+                    ((GhostConfigScreen) mc.screen).holdForTest(64);
+                }
+                if (ticks >= 30) {
+                    menuShot(mc, "own-ship");
+                    next(Phase.MENU_LOOKS);
+                }
+            }
+            case MENU_LOOKS -> {
+                GhostConfigScreen menu = (GhostConfigScreen) mc.screen;
+                if (ticks == 1) {
+                    GhostClientState.clear(); // the built-in ship from here on
+                    mc.setScreen(menu = new GhostConfigScreen(
+                            ModList.get().getModContainerById(AeroGhostTransit.MOD_ID).orElseThrow(), null));
+                    menu.holdForTest(64);
+                }
+                if (ticks == 30) {
+                    real = menuPixel(mc, menu.shipForTest());
+                    menuShot(mc, "real");
+                    menu.holdForTest(300);
+                }
+                if (ticks == 60) {
+                    int silhouette = menuPixel(mc, menu.shipForTest());
+                    check(isBlack(silhouette) && !isBlack(real), "preview: real ship near, silhouette far away ("
+                            + Integer.toHexString(real) + ", " + Integer.toHexString(silhouette) + ")");
+                    menuShot(mc, "silhouette");
+                    menu.holdForTest(2000);
+                }
+                if (ticks == 90) {
+                    int gone = menuPixel(mc, menu.shipForTest());
+                    check(!isBlack(gone) && gone != real, "preview: nothing to see beyond the range ("
+                            + Integer.toHexString(gone) + ")");
+                    menuShot(mc, "nothing");
+                    next(Phase.MENU_INPUT);
+                }
+            }
+            case MENU_INPUT -> {
+                GhostConfigScreen menu = (GhostConfigScreen) mc.screen;
+                if (ticks == 1) {
+                    int[] from = menu.barForTest(Config.MATERIALIZE_DISTANCE.get());
+                    int[] to = menu.barForTest(256);
+                    menu.mouseClicked(from[0], from[1], 0);
+                    menu.mouseDragged(to[0], to[1], 0, to[0] - from[0], 0);
+                    menu.mouseReleased(to[0], to[1], 0);
+                    int distance = Config.MATERIALIZE_DISTANCE.get();
+                    check(Math.abs(distance - 256) <= 16, "dragging the mark changes the bring-back distance (" + distance
+                            + ")");
+                    menu.mouseClicked(to[0], to[1], 0);
+                    int[] far = menu.barForTest(4000);
+                    menu.mouseDragged(far[0], far[1], 0, 0, 0);
+                    menu.mouseReleased(far[0], far[1], 0);
+                    check(Config.MATERIALIZE_DISTANCE.get().equals(Config.GHOST_DISTANCE.get()),
+                            "the bring-back distance stops at the range of the distant ships");
+                    menu.holdForTest(300);
+                    int[] look = menu.controlForTest("ghostLook");
+                    menu.mouseClicked(look[0], look[1], 0);
+                    check(ClientConfig.GHOST_LOOK.get() == ClientConfig.GhostLook.COLORED, "click changes the look");
+                    Config.MATERIALIZE_DISTANCE.set(128);
+                    int[] shading = menu.controlForTest("faceShading");
+                    menu.mouseClicked(shading[0], shading[1], 0);
+                    check(!ClientConfig.FACE_SHADING.get(), "click switches a setting off");
+                    menu.mouseClicked(shading[0], shading[1], 0);
+                    int[] color = menu.controlForTest("ghostColor");
+                    menu.mouseClicked(color[0], color[1], 0);
+                    for (char c : "24344F".toCharArray()) {
+                        menu.charTyped(c, 0);
+                    }
+                    menu.keyPressed(GLFW.GLFW_KEY_ENTER, 0, 0);
+                    check(ClientConfig.GHOST_COLOR.get().equals("#24344F"), "typed colour is used ("
+                            + ClientConfig.GHOST_COLOR.get() + ")");
+                }
+                if (ticks == 30) {
+                    menuShot(mc, "colored");
+                    int[] look = menu.controlForTest("ghostLook");
+                    menu.mouseScrolled(look[0], look[1], 0, -1);
+                    check(ClientConfig.GHOST_LOOK.get() == ClientConfig.GhostLook.BOX, "mouse wheel changes the look");
+                }
+                if (ticks == 60) {
+                    menuShot(mc, "box");
+                    int[] max = menu.controlForTest("shapeResolution");
+                    menu.mouseScrolled(max[0], max[1], 0, 1);
+                    check(Config.SHAPE_RESOLUTION.get() == 48, "mouse wheel changes a number ("
+                            + Config.SHAPE_RESOLUTION.get() + ")");
+                }
+                if (ticks == 75) {
+                    menuShot(mc, "server");
+                    menu.onClose();
+                    next(Phase.MENU_CLOSE);
+                }
+            }
+            case MENU_CLOSE -> {
+                if (ticks < 5) {
+                    return;
+                }
+                try {
+                    String saved = Files.readString(net.neoforged.fml.loading.FMLPaths.CONFIGDIR.get()
+                            .resolve("aeroghosttransit-client.toml"));
+                    check(mc.screen == null && saved.contains("#24344F"), "closing saves the settings");
+                } catch (IOException e) {
+                    fail("client config not readable: " + e);
+                }
+                ClientConfig.GHOST_LOOK.set(ClientConfig.GhostLook.SILHOUETTE);
+                ClientConfig.GHOST_COLOR.set(ClientConfig.GHOST_COLOR.getDefault());
+                Config.SHAPE_RESOLUTION.set(Config.SHAPE_RESOLUTION.getDefault());
+                sendGhost(mc);
                 next(Phase.REMOVE);
             }
             case REMOVE -> {
@@ -267,6 +389,21 @@ public final class ClientSelfTest {
             }
             case DONE -> {
             }
+        }
+    }
+
+    private static int real;
+
+    private static void menuShot(Minecraft mc, String name) {
+        Screenshot.grab(mc.gameDirectory, "aeroghost-menu-" + name + ".png", mc.getMainRenderTarget(), message -> {
+        });
+    }
+
+    /** @param at GUI position */
+    private static int menuPixel(Minecraft mc, int[] at) {
+        double scale = mc.getWindow().getGuiScale();
+        try (NativeImage image = Screenshot.takeScreenshot(mc.getMainRenderTarget())) {
+            return image.getPixelRGBA((int) (at[0] * scale), (int) (at[1] * scale));
         }
     }
 

@@ -83,6 +83,12 @@ final class GhostShapes {
         return SHAPES.containsKey(vehicleId);
     }
 
+    /** The shape of a ship or part, null if the server has not sent it. */
+    static ShapeGrid grid(UUID vehicleId) {
+        Entry entry = SHAPES.get(vehicleId);
+        return entry == null ? null : entry.grid;
+    }
+
     static void clear() {
         SHAPES.values().forEach(Entry::close);
         SHAPES.clear();
@@ -132,7 +138,7 @@ final class GhostShapes {
         }
     }
 
-    private static int blockColor(byte id) {
+    static int blockColor(byte id) {
         return id == ShapeGrid.GLASS ? GLASS_COLOR : MapColor.byId(id).col;
     }
 }

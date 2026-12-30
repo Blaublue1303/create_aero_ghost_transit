@@ -1,9 +1,9 @@
 # Kontext – Create: Aero Ghost Transit
 
-Stand 2026-12-28, Version 0.4.0. NeoForge-Mod (Minecraft 1.21.1) als Ergänzung zu **Create Aeronautics: Automated Logistics** (AAL, SprocketGames, MIT). Für Daniels Magnetschwebebahn (ein AAL-„Airship“) auf seinem Dedicated Server. Mod-ID `aeroghosttransit`, Paket `io.github.blaublue1303.aeroghosttransit`, MIT.
+Stand 2026-12-30, Version 0.4.1. NeoForge-Mod (Minecraft 1.21.1) als Ergänzung zu **Create Aeronautics: Automated Logistics** (AAL, SprocketGames, MIT). Für Daniels Magnetschwebebahn (ein AAL-„Airship“) auf seinem Dedicated Server. Mod-ID `aeroghosttransit`, Paket `io.github.blaublue1303.aeroghosttransit`, MIT.
 
 ## Nutzer
-GitHub `Blaublue1303`, schreibt Deutsch (oft Spracheingabe). Antworten auf Deutsch. JARs immer als ZIP schicken. Versionen nie raten, Namen im AAL-Quellcode belegen.
+GitHub `Blaublue1303`, schreibt Deutsch (oft Spracheingabe). Antworten auf Deutsch. JARs immer als ZIP schicken. Versionen nie raten, Namen im AAL-Quellcode belegen. Versionsnummern: kleine Updates (z. B. nur ein neues Menü) erhöhen um 0.0.1.
 
 ## AAL-Anbindung (alle Namen geprüft in den Jars 0.5.0 bis 0.7.0)
 - `VehicleRoutePlaybackService` (Instanz `AutomatedLogisticsServices.PLAYBACK`), Feld `activePlaybacks` (Map<RouteId, ActivePlayback>).
@@ -25,6 +25,7 @@ GitHub `Blaublue1303`, schreibt Deutsch (oft Spracheingabe). Antworten auf Deuts
 - `aal/GhostBroadcaster` + `net/GhostPayload`/`GhostRemovePayload` (optionaler Kanal, Version "1"), `client/GhostRenderer` (RenderType.debugQuads, AFTER_TRANSLUCENT_BLOCKS, beide Wicklungen), `client/GhostClientState` (Interpolation, 40 Ticks Timeout), `client/SableClientView` (versteckt Quader, wenn Client das Sub-Level kennt).
 - `aal/ShipSizes` (SavedData `aeroghosttransit_ship_sizes`): Box um den Controller im Schiffsrahmen, aus Plot-Bounds (Fallback: Welt-Bounds zurücktransformiert). Standard 5×5×20.
 - `aal/DriveSignal`: virtueller Create-Link-Sender am Controller-Block (Plot-Koordinaten), solange AAL eine geladene Bahn steuert.
+- **Einstellungsfenster (0.4.1):** `client/GhostConfigScreen` (Creates Zugfahrplan-Optik, Texturen zur Laufzeit aus Creates Jar) mit `client/ShipPreview` (Schiff aus `ShapeGrid`, eigenes Schiff oder eingebaute Magnetbahn) und `logic/DistanceScale` (logarithmische Entfernungsleiste). Servereinstellungen nur in der eigenen Welt änderbar. Daniel will Oberflächen im Create-Stil, passend und interaktiv.
 - `logic/*`: reine Logik mit JUnit-Tests.
 
 ## Build / CI
