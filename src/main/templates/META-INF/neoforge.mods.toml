@@ -7,6 +7,7 @@ issueTrackerURL="https://github.com/Blaublue1303/create_aero_ghost_transit/issue
 modId="${mod_id}"
 version="${mod_version}"
 displayName="${mod_name}"
+logoFile="logo.png"
 authors="blaublue1303"
 credits="Made with AI assistance (Claude by Anthropic). Builds on Create Aeronautics: Automated Logistics by SprocketGames."
 description='''
